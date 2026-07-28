@@ -1,0 +1,2050 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>ZIX/ZEVEN</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body {
+  width:100%; height:100%;
+  background:#000;
+  overflow:hidden;
+  font-family:'Press Start 2P', 'Courier New', monospace;
+  touch-action:none;
+  user-select:none;
+  -webkit-user-select:none;
+}
+#gameCanvas { position:absolute; top:0; left:0; display:block; }
+
+/* ── HUD ── */
+#ui {
+  position:absolute; top:0; left:0; right:0; height:52px;
+  display:flex; justify-content:space-around; align-items:center;
+  pointer-events:none; z-index:5;
+  background:linear-gradient(to bottom,rgba(0,0,0,0.92) 65%,transparent);
+}
+.ui-block { display:flex; flex-direction:column; align-items:center; gap:4px; }
+.ui-label { font-size:6px; letter-spacing:1px; color:#2a5540; text-transform:uppercase; }
+.ui-val   { font-size:13px; }
+#scoreVal { color:#00ffcc; text-shadow:0 0 10px #00ffcc99; }
+#livesVal { color:#ff6600; text-shadow:0 0 10px #ff660099; }
+#levelVal { color:#ff00ff; text-shadow:0 0 10px #ff00ff99; }
+#pctVal   { color:#ffff00; text-shadow:0 0 10px #ffff0099; }
+#muteBtn  {
+  pointer-events:all;
+  background:none; border:1px solid #2a5540; color:#2a8860;
+  font-family:'Press Start 2P',monospace; font-size:8px;
+  padding:5px 7px; cursor:pointer; line-height:1;
+  text-shadow:0 0 6px #00ffcc44;
+  transition:border-color 0.15s, color 0.15s;
+}
+#muteBtn.muted { border-color:#553322; color:#774433; text-shadow:none; }
+#muteBtn:active { opacity:0.7; }
+
+/* ── BANNER ── */
+#banner {
+  position:absolute; top:50%; left:50%;
+  transform:translate(-50%,-50%);
+  pointer-events:none; z-index:6;
+  font-size:16px; letter-spacing:2px;
+  text-align:center; white-space:nowrap;
+  opacity:0; transition:opacity 0.3s;
+}
+
+/* ── SCANLINES ── */
+.scanlines {
+  position:absolute; inset:0; pointer-events:none; z-index:8;
+  background:repeating-linear-gradient(
+    to bottom, transparent 0px, transparent 3px,
+    rgba(0,0,0,0.11) 3px, rgba(0,0,0,0.11) 4px
+  );
+}
+
+/* ── START SCREEN ── */
+#startscreen {
+  position:absolute; inset:0; z-index:20;
+  background:#000;
+  display:flex; flex-direction:column;
+  align-items:center; justify-content:center;
+  cursor:pointer;
+  touch-action:manipulation;
+}
+#startscreen .tap-hint {
+  position:absolute; bottom:56px; left:0; right:0;
+  text-align:center; font-size:8px; letter-spacing:4px;
+  color:#00ff66; opacity:0;
+  animation: hintPulse 2s ease-in-out 1.4s infinite;
+}
+@keyframes hintPulse {
+  0%,100% { opacity:0.15; } 50% { opacity:0.85; }
+}
+/* Pulsating glow on the circular logo */
+@keyframes circGlow {
+  0%,100% {
+    filter: drop-shadow(0 0 6px #00ff66)
+            drop-shadow(0 0 14px #00ff6699);
+  }
+  50% {
+    filter: drop-shadow(0 0 18px #00ff66)
+            drop-shadow(0 0 40px #00ff66bb)
+            drop-shadow(0 0 80px #00ff6655);
+  }
+}
+/* Slow spin on the outer ring dashes */
+@keyframes ringRotate {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+#logo-svg {
+  animation: circGlow 2.2s ease-in-out infinite;
+  max-width: 82vw;
+  max-height: 82vw;
+}
+#logo-ring-outer {
+  transform-origin: 160px 160px;
+  animation: ringRotate 18s linear infinite;
+}
+#logo-ring-inner {
+  transform-origin: 160px 160px;
+  animation: ringRotate 12s linear infinite reverse;
+}
+#startscreen.fade-out {
+  animation: ssOut 0.4s ease-in forwards;
+}
+@keyframes ssOut {
+  to { opacity:0; transform:scale(1.05); }
+}
+
+/* ── OVERLAY ── */
+#overlay {
+  position:absolute; inset:0; z-index:10;
+  display:flex; flex-direction:column; align-items:center;
+  background:#000;
+  overflow-y:auto;
+  -webkit-overflow-scrolling:touch;
+  padding:32px 20px 48px;
+}
+.ovr-title {
+  font-size:24px; letter-spacing:3px; color:#00ffcc;
+  text-shadow:0 0 14px #00ffcc, 0 0 36px #00ffcc55;
+  text-align:center; line-height:1.5; margin-bottom:24px;
+}
+
+/* animated enemies on title screen */
+.num-row {
+  display:flex; gap:36px; align-items:center; justify-content:center;
+  margin-bottom:24px;
+}
+.num-box { display:flex; flex-direction:column; align-items:center; gap:8px; }
+.num-tag { font-size:6px; letter-spacing:2px; }
+.tag-z6  { color:#ff6600; text-shadow:0 0 8px #ff6600; }
+.tag-z7  { color:#ff00ff; text-shadow:0 0 8px #ff00ff; }
+
+@keyframes spinCW  { to { transform:rotate(360deg);  } }
+@keyframes spinCCW { to { transform:rotate(-360deg); } }
+@keyframes glowZ6 {
+  0%,100% { filter:drop-shadow(0 0 5px #ff6600); }
+  50%     { filter:drop-shadow(0 0 18px #ff6600) drop-shadow(0 0 32px #ff440066); }
+}
+@keyframes glowZ7 {
+  0%,100% { filter:drop-shadow(0 0 5px #ff00ff); }
+  50%     { filter:drop-shadow(0 0 18px #ff00ff) drop-shadow(0 0 32px #cc00ff66); }
+}
+.z6-svg { animation:spinCW  4s linear infinite, glowZ6 1.6s ease-in-out infinite; }
+.z7-svg { animation:spinCCW 5.5s linear infinite, glowZ7 2.1s ease-in-out infinite; }
+
+/* instruction table */
+.ibox {
+  border:1px solid #1a3a2c; padding:14px 12px; margin-bottom:24px;
+  display:flex; flex-direction:column; gap:12px;
+  width:100%; max-width:340px;
+}
+.irow { display:flex; align-items:flex-start; gap:10px; }
+.ilabel {
+  font-size:6px; letter-spacing:1px; color:#2a6644;
+  text-transform:uppercase; white-space:nowrap;
+  min-width:46px; padding-top:4px; line-height:2; flex-shrink:0;
+}
+.ival  { font-size:8px; color:#7aaa8a; line-height:2.1; }
+.z6    { color:#ff6600; }
+.z7    { color:#ff00ff; }
+.hl    { color:#ffff00; }
+.key   { color:#00ffcc; }
+
+.start-btn {
+  background:none; border:2px solid #00ffcc; color:#00ffcc;
+  font-family:'Press Start 2P', monospace;
+  font-size:12px; letter-spacing:4px; padding:16px 32px; cursor:pointer;
+  text-shadow:0 0 10px #00ffcc; box-shadow:0 0 24px #00ffcc33;
+  flex-shrink:0;
+}
+.start-btn:active { background:#00ffcc22; }
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+
+<div id="ui">
+  <div class="ui-block"><div class="ui-label">Score</div><div class="ui-val" id="scoreVal">0</div></div>
+  <div class="ui-block"><div class="ui-label">Level</div><div class="ui-val" id="levelVal">1</div></div>
+  <div class="ui-block"><div class="ui-label">Area</div><div class="ui-val" id="pctVal">0%</div></div>
+  <div class="ui-block">
+    <div class="ui-label">Lives</div>
+    <div class="ui-val" id="livesVal">
+      <svg id="hearts-svg" width="66" height="16" viewBox="0 0 66 16" style="vertical-align:middle;overflow:visible"></svg>
+    </div>
+  </div>
+  <button id="muteBtn" onclick="toggleMute()">♪</button>
+</div>
+
+<div id="banner"></div>
+<div class="scanlines"></div>
+
+<!-- ═══ START SCREEN ═══ -->
+<div id="startscreen" onclick="showInstructions()">
+
+  <svg id="logo-svg" viewBox="0 0 320 320" width="290" height="290"
+       fill="none" stroke="#00ff66" stroke-linecap="round" stroke-linejoin="round">
+
+    <!-- Slow-rotating outer dashed orbit -->
+    <g id="logo-ring-outer">
+      <circle cx="160" cy="160" r="150" stroke-width="0.5"
+              stroke-dasharray="3 16" stroke="#00ff6644"/>
+      <!-- 12 tick marks -->
+      <line x1="160" y1="10"  x2="160" y2="24"  stroke-width="1.5" stroke="#00ff6666" transform="rotate(0   160 160)"/>
+      <line x1="160" y1="10"  x2="160" y2="24"  stroke-width="1.5" stroke="#00ff6666" transform="rotate(30  160 160)"/>
+      <line x1="160" y1="10"  x2="160" y2="24"  stroke-width="1.5" stroke="#00ff6666" transform="rotate(60  160 160)"/>
+      <line x1="160" y1="10"  x2="160" y2="24"  stroke-width="1.5" stroke="#00ff6666" transform="rotate(90  160 160)"/>
+      <line x1="160" y1="10"  x2="160" y2="24"  stroke-width="1.5" stroke="#00ff6666" transform="rotate(120 160 160)"/>
+      <line x1="160" y1="10"  x2="160" y2="24"  stroke-width="1.5" stroke="#00ff6666" transform="rotate(150 160 160)"/>
+      <line x1="160" y1="10"  x2="160" y2="24"  stroke-width="1.5" stroke="#00ff6666" transform="rotate(180 160 160)"/>
+      <line x1="160" y1="10"  x2="160" y2="24"  stroke-width="1.5" stroke="#00ff6666" transform="rotate(210 160 160)"/>
+      <line x1="160" y1="10"  x2="160" y2="24"  stroke-width="1.5" stroke="#00ff6666" transform="rotate(240 160 160)"/>
+      <line x1="160" y1="10"  x2="160" y2="24"  stroke-width="1.5" stroke="#00ff6666" transform="rotate(270 160 160)"/>
+      <line x1="160" y1="10"  x2="160" y2="24"  stroke-width="1.5" stroke="#00ff6666" transform="rotate(300 160 160)"/>
+      <line x1="160" y1="10"  x2="160" y2="24"  stroke-width="1.5" stroke="#00ff6666" transform="rotate(330 160 160)"/>
+    </g>
+
+    <!-- Counter-rotating inner dashed ring -->
+    <g id="logo-ring-inner">
+      <circle cx="160" cy="160" r="136" stroke-width="0.7"
+              stroke-dasharray="2 10" stroke="#00ff6633"/>
+    </g>
+
+    <!-- Main button circle — solid bright stroke -->
+    <circle cx="160" cy="160" r="124" stroke-width="3"/>
+
+    <!-- Subtle inner circle for depth -->
+    <circle cx="160" cy="160" r="116" stroke-width="0.7" stroke="#00ff6644"/>
+
+    <!--
+      ZIX/ZEVEN drawn as pure vector strokes centred in the circle.
+      Two rows: "ZIX" top, "/ZEVEN" bottom.
+      Each glyph hand-plotted. Scale: ~22px tall per letter.
+
+      Row 1: ZIX  centred around y=138..160
+      Row 2: /ZEVEN centred around y=168..190
+    -->
+
+    <!-- ── ROW 1: Z I X ── (centred x: ~104..216) -->
+    <!-- Z: 104..130 -->
+    <polyline points="104,136 130,136 104,160 130,160" stroke-width="3.5"/>
+    <!-- I: 140..140 -->
+    <line x1="140" y1="136" x2="140" y2="160" stroke-width="3.5"/>
+    <!-- X: 150..176 -->
+    <line x1="150" y1="136" x2="176" y2="160" stroke-width="3.5"/>
+    <line x1="176" y1="136" x2="150" y2="160" stroke-width="3.5"/>
+
+    <!-- ── SLASH separator ── -->
+    <!-- large diagonal slash spanning both rows -->
+    <line x1="188" y1="130" x2="174" y2="170" stroke-width="2.5" stroke="#00ff66cc"/>
+
+    <!-- ── ROW 2: Z E V E N ── (centred, tighter, x: ~66..254) -->
+    <!-- Z: 66..90 -->
+    <polyline points="66,172 90,172 66,192 90,192" stroke-width="3"/>
+    <!-- E: 98..116 -->
+    <line x1="98"  y1="172" x2="98"  y2="192" stroke-width="3"/>
+    <line x1="98"  y1="172" x2="116" y2="172" stroke-width="3"/>
+    <line x1="98"  y1="182" x2="114" y2="182" stroke-width="3"/>
+    <line x1="98"  y1="192" x2="116" y2="192" stroke-width="3"/>
+    <!-- V: 124..146 -->
+    <polyline points="124,172 135,192 146,172" stroke-width="3"/>
+    <!-- E: 154..172 -->
+    <line x1="154" y1="172" x2="154" y2="192" stroke-width="3"/>
+    <line x1="154" y1="172" x2="172" y2="172" stroke-width="3"/>
+    <line x1="154" y1="182" x2="170" y2="182" stroke-width="3"/>
+    <line x1="154" y1="192" x2="172" y2="192" stroke-width="3"/>
+    <!-- N: 180..204 -->
+    <polyline points="180,192 180,172 204,192 204,172" stroke-width="3"/>
+
+  </svg>
+
+  <div class="tap-hint">TAP TO PLAY</div>
+</div>
+
+<div id="overlay" style="display:none">
+  <div class="ovr-title">ZIX/ZEVEN</div>
+
+  <!-- Animated enemy logos -->
+  <div class="num-row">
+    <div class="num-box">
+      <svg class="z6-svg" width="66" height="66" viewBox="-33 -33 66 66" overflow="visible">
+        <polygon points="0,-27 23.4,-13.5 23.4,13.5 0,27 -23.4,13.5 -23.4,-13.5"
+                 fill="none" stroke="#ff6600" stroke-width="2.5"/>
+        <polygon points="0,-15 13,-7.5 13,7.5 0,15 -13,7.5 -13,-7.5"
+                 fill="none" stroke="#ff6600" stroke-width="1" opacity="0.4"/>
+        <text x="0" y="1" text-anchor="middle" dominant-baseline="middle"
+              font-family="'Press Start 2P',monospace" font-size="12" fill="#ff6600">6</text>
+      </svg>
+      <div class="num-tag tag-z6">ZIXOR</div>
+    </div>
+    <div class="num-box">
+      <svg class="z7-svg" width="66" height="66" viewBox="-33 -33 66 66" overflow="visible">
+        <!-- regular heptagon: 360/7 ≈ 51.4° steps -->
+        <polygon points="0,-27 25.7,-8.8 15.8,23 -15.8,23 -25.7,-8.8 -25.7,-8.8"
+                 fill="none" stroke="#ff00ff" stroke-width="2.5"/>
+        <!-- inner ring, proper 7-gon approximation -->
+        <polygon points="0,-15 14.3,-4.9 8.8,12.8 -8.8,12.8 -14.3,-4.9"
+                 fill="none" stroke="#ff00ff" stroke-width="1" opacity="0.4"/>
+        <text x="0" y="1" text-anchor="middle" dominant-baseline="middle"
+              font-family="'Press Start 2P',monospace" font-size="12" fill="#ff00ff">7</text>
+      </svg>
+      <div class="num-tag tag-z7">ZEVENOR</div>
+    </div>
+  </div>
+
+  <div class="ibox">
+    <div class="irow">
+      <span class="ilabel">HOW</span>
+      <span class="ival"><span class="key">DRAG</span> from the border into open space, then back to claim territory</span>
+    </div>
+    <div class="irow">
+      <span class="ilabel">ZIXOR</span>
+      <span class="ival">Trap the <span class="z6">orange hexagon</span> &rarr; <span class="z6">6&times; score for 6 sec</span></span>
+    </div>
+    <div class="irow">
+      <span class="ilabel">ZEVENOR</span>
+      <span class="ival">Trap the <span class="z7">magenta heptagon</span> &rarr; <span class="z7">7&times; score for 7 sec</span></span>
+    </div>
+    <div class="irow">
+      <span class="ilabel">GOAL</span>
+      <span class="ival">Claim <span class="hl">67%</span> of the sector to advance</span>
+    </div>
+    <div class="irow">
+      <span class="ilabel">DANGER</span>
+      <span class="ival">Enemies or <span class="key">zarx</span> touching your line = death</span>
+    </div>
+  </div>
+
+  <button class="start-btn" onclick="startGame()">&#9654; START</button>
+</div>
+
+<script>
+// ── GLOBALS (canvas sized immediately) ──────────────────────────
+var canvas = document.getElementById('gameCanvas');
+canvas.width  = window.innerWidth;
+canvas.height = window.innerHeight;
+var ctx      = canvas.getContext('2d');
+var game     = null;
+var dragging = false;
+var UI_H     = 52;
+var MARGIN   = 14;
+var CELL     = 13;
+var MINEDROP_LEVEL = 6; // Level at which Mizer (mine-dropper) first appears
+
+function resize() {
+  canvas.width  = window.innerWidth;
+  canvas.height = window.innerHeight;
+  if (game) game.onResize();
+}
+window.addEventListener('resize', resize);
+
+// ── AUDIO ───────────────────────────────────────────────────────
+var AC = null;
+var MUTE_KEY='zixzeven_muted';
+var musicMuted = false; // declared early so all audio functions can see it
+try{ musicMuted = localStorage.getItem(MUTE_KEY)==='1'; }catch(e){}
+function getAC() {
+  if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+  return AC;
+}
+function tone(freq, type, dur, vol, delay) {
+  vol = vol||0.15; delay = delay||0;
+  try {
+    var a=getAC(), o=a.createOscillator(), g=a.createGain();
+    o.connect(g); g.connect(a.destination);
+    o.type=type; o.frequency.value=freq;
+    var t=a.currentTime+delay;
+    g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(vol,t+0.012);
+    g.gain.linearRampToValueAtTime(0,t+dur);
+    o.start(t); o.stop(t+dur+0.05);
+  } catch(e){}
+}
+var sfx = {
+  draw:     function(){ tone(880,'square',0.03,0.05); },
+  claim:    function(){ [523,659,784,1047].forEach(function(f,i){ tone(f,'square',0.09,0.15,i*0.06); }); },
+  death:    function(){ [380,280,180,100].forEach(function(f,i){ tone(f,'sawtooth',0.17,0.22,i*0.11); }); },
+  multi6:   function(){ [523,659,784,1047,1319].forEach(function(f,i){ tone(f,'square',0.1,0.2,i*0.05); }); tone(160,'square',0.35,0.14); },
+  multi7:   function(){ [587,740,880,1175,1480].forEach(function(f,i){ tone(f,'triangle',0.1,0.2,i*0.05); }); tone(180,'square',0.4,0.16); },
+  levelup:  function(){ [523,587,659,698,784,880,988,1047].forEach(function(f,i){ tone(f,'square',0.13,0.17,i*0.07); }); },
+  gameover: function(){ [440,415,392,370,349,330,311,294].forEach(function(f,i){ tone(f,'sawtooth',0.18,0.2,i*0.1); }); }
+};
+
+var TUNE_A=[523,659,784,1047,784,659,523,392,523,659,784,880,784,659,523,392,
+            698,880,1047,1319,1047,880,698,523,698,880,1047,880,698,523,392,523];
+var TUNE_B=[587,740,880,1175,880,740,587,494,587,740,880,988,880,740,587,494,
+            659,831,988,1319,988,831,659,523,659,831,988,1175,988,831,659,523];
+var musicOn=false, musicTimer=null, musicNote=0;
+
+function startMusic(idx) {
+  if(musicMuted) return;
+  stopMusic(); musicOn=true; musicNote=0;
+  var tune=idx===0?TUNE_A:TUNE_B;
+  function step(){
+    if(!musicOn) return;
+    try{
+      var a=getAC(),o=a.createOscillator(),g=a.createGain(),f=a.createBiquadFilter();
+      f.type='lowpass'; f.frequency.value=2600;
+      o.connect(f); f.connect(g); g.connect(a.destination);
+      o.type='square'; o.frequency.value=tune[musicNote%tune.length];
+      var now=a.currentTime;
+      g.gain.setValueAtTime(0.06,now); g.gain.linearRampToValueAtTime(0.06,now+0.09);
+      g.gain.linearRampToValueAtTime(0,now+0.12);
+      o.start(now); o.stop(now+0.14);
+    }catch(e){}
+    musicNote++; musicTimer=setTimeout(step,128);
+  }
+  step();
+}
+// ── TITLE SCREEN MUSIC ──────────────────────────────────────────
+// A quirky, funky arpeggio — different from the in-game tunes
+var TUNE_TITLE = [
+  392,523,659,784,659,523,440,392,
+  349,523,698,880,698,523,440,349,
+  330,494,659,831,659,494,415,330,
+  294,440,587,784,587,440,370,294,
+  392,523,659,784,880,784,659,523,
+  440,587,784,988,784,587,523,440
+];
+var titleMusicOn=false, titleMusicTimer=null, titleNote=0;
+
+function stopMusic(){ musicOn=false; clearTimeout(musicTimer); }
+
+function startTitleMusic(){
+  if(musicMuted) return;
+  stopTitleMusic(); titleMusicOn=true; titleNote=0;
+  function step(){
+    if(!titleMusicOn) return;
+    try{
+      var a=getAC();
+      // Layer 1: main melody (square)
+      var o1=a.createOscillator(),g1=a.createGain(),f1=a.createBiquadFilter();
+      f1.type='lowpass'; f1.frequency.value=3200;
+      o1.connect(f1); f1.connect(g1); g1.connect(a.destination);
+      o1.type='square'; o1.frequency.value=TUNE_TITLE[titleNote%TUNE_TITLE.length];
+      var now=a.currentTime;
+      g1.gain.setValueAtTime(0.07,now); g1.gain.linearRampToValueAtTime(0.07,now+0.1);
+      g1.gain.linearRampToValueAtTime(0,now+0.13);
+      o1.start(now); o1.stop(now+0.15);
+      // Layer 2: bass note an octave down (triangle), every 4 notes
+      if(titleNote%4===0){
+        var o2=a.createOscillator(),g2=a.createGain();
+        o2.connect(g2); g2.connect(a.destination);
+        o2.type='triangle'; o2.frequency.value=TUNE_TITLE[titleNote%TUNE_TITLE.length]/2;
+        g2.gain.setValueAtTime(0.12,now); g2.gain.linearRampToValueAtTime(0,now+0.35);
+        o2.start(now); o2.stop(now+0.4);
+      }
+      // Layer 3: funky short percussive noise every 2 notes
+      if(titleNote%2===1){
+        var ob=a.createOscillator(),gb=a.createGain();
+        ob.connect(gb); gb.connect(a.destination);
+        ob.type='sawtooth'; ob.frequency.value=55+Math.random()*30;
+        gb.gain.setValueAtTime(0.06,now); gb.gain.linearRampToValueAtTime(0,now+0.06);
+        ob.start(now); ob.stop(now+0.07);
+      }
+    }catch(e){}
+    titleNote++;
+    titleMusicTimer=setTimeout(step, 110);
+  }
+  step();
+}
+function stopTitleMusic(){ titleMusicOn=false; clearTimeout(titleMusicTimer); }
+
+// ── HIGH SCORES ─────────────────────────────────────────────────
+var HIGH_SCORE_KEY='zixzeven_hiscores';
+var highScores=[];
+
+function loadHighScores(){
+  try{
+    var raw=localStorage.getItem(HIGH_SCORE_KEY);
+    if(raw) highScores=JSON.parse(raw);
+    if(!Array.isArray(highScores)) highScores=[];
+  }catch(e){ highScores=[]; }
+}
+
+function saveHighScore(score,level){
+  loadHighScores();
+  highScores.push({score:score,level:level,date:new Date().toLocaleDateString()});
+  highScores.sort(function(a,b){return b.score-a.score;});
+  highScores=highScores.slice(0,7); // keep top 7 (naturally!)
+  try{ localStorage.setItem(HIGH_SCORE_KEY,JSON.stringify(highScores)); }catch(e){}
+}
+
+function getHighScoreHTML(currentScore){
+  loadHighScores();
+  if(highScores.length===0) return '';
+  var html='<div style="width:100%;max-width:300px;border:1px solid #1a3a2c;padding:12px 10px;margin-bottom:4px;">';
+  html+='<div style="font-size:7px;color:#2a6644;letter-spacing:2px;margin-bottom:10px;">TOP SCORES</div>';
+  for(var i=0;i<Math.min(highScores.length,7);i++){
+    var hs=highScores[i];
+    var isCurrent=(hs.score===currentScore && i===0);
+    var col=isCurrent?'#ffff00':'#7aaa8a';
+    var marker=isCurrent?'&rsaquo; ':'';
+    html+='<div style="display:flex;justify-content:space-between;font-size:7px;color:'+col+';margin-bottom:6px;letter-spacing:1px;">';
+    html+='<span>'+marker+'#'+(i+1)+'</span>';
+    html+='<span>'+hs.score+'</span>';
+    html+='<span style="color:#336644;">LVL '+hs.level+'</span>';
+    html+='</div>';
+  }
+  html+='</div>';
+  return html;
+}
+
+// ── PHONEME SYNTHESIZER ─────────────────────────────────────────
+// Approximates speech sounds using formant synthesis via Web Audio.
+// Each phoneme is defined by: type, duration, pitch, formant freqs/gains, and
+// optional noise component for fricatives.
+//
+// Vowel formants (F1, F2 in Hz) approximate human vocal tract resonances:
+//  IH (bit):  F1=390  F2=1990   EH (bet): F1=530  F2=1840
+//  AE (bat):  F1=660  F2=1720   AH (but): F1=600  F2=1000
+//  EE (beet): F1=280  F2=2250
+//
+// Consonants:
+//  Z  = voiced alveolar fricative: pitch buzz + highpass noise
+//  V  = voiced labiodental fricative: low buzz + filtered noise
+//  N  = nasal: sawtooth through low bandpass (~300Hz)
+//  X/KS = voiceless velar stop + fricative burst
+
+// ── PRE-BUILD REVERB IR ─────────────────────────────────────────
+// Built once on first audio use so phonemeSynth doesn't stall the main thread
+var reverbIR = null;
+function getReverbIR(){
+  if(reverbIR) return reverbIR;
+  try{
+    var ac=getAC();
+    var len=Math.floor(ac.sampleRate*1.4);
+    var buf=ac.createBuffer(2,len,ac.sampleRate);
+    for(var ch=0;ch<2;ch++){
+      var d=buf.getChannelData(ch);
+      for(var i=0;i<len;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.5);
+    }
+    reverbIR=buf;
+  }catch(e){}
+  return reverbIR;
+}
+
+function phonemeSynth(phonemes, startTime){
+  try{
+    var ac=getAC(); if(ac.state==='suspended') ac.resume();
+    // Use pre-built IR — avoids heavy computation at call time
+    var ir=getReverbIR();
+    var conv=ac.createConvolver(); if(ir) conv.buffer=ir;
+    var dryGain=ac.createGain(); dryGain.gain.value=0.65;
+    var wetGain=ac.createGain(); wetGain.gain.value=0.35;
+    dryGain.connect(ac.destination);
+    conv.connect(wetGain); wetGain.connect(ac.destination);
+    var master=ac.createGain(); master.gain.value=1.1;
+    master.connect(dryGain);
+    master.connect(conv);
+    // Schedule start AFTER all setup is done
+    var t=startTime||ac.currentTime+0.08;
+
+    function vowel(f1,f2,pitch,dur,vol,t0){
+      // Source: sawtooth oscillator (voiced)
+      var src=ac.createOscillator(); src.type='sawtooth'; src.frequency.value=pitch;
+      // Formant 1
+      var bp1=ac.createBiquadFilter(); bp1.type='bandpass'; bp1.frequency.value=f1; bp1.Q.value=8;
+      // Formant 2
+      var bp2=ac.createBiquadFilter(); bp2.type='bandpass'; bp2.frequency.value=f2; bp2.Q.value=10;
+      // Formant 3 (naturalness)
+      var bp3=ac.createBiquadFilter(); bp3.type='bandpass'; bp3.frequency.value=2800; bp3.Q.value=6;
+      var g1=ac.createGain(); g1.gain.value=1.0;
+      var g2=ac.createGain(); g2.gain.value=0.6;
+      var g3=ac.createGain(); g3.gain.value=0.15;
+      var gOut=ac.createGain();
+      src.connect(bp1); bp1.connect(g1); g1.connect(gOut);
+      src.connect(bp2); bp2.connect(g2); g2.connect(gOut);
+      src.connect(bp3); bp3.connect(g3); g3.connect(gOut);
+      gOut.connect(master);
+      gOut.gain.setValueAtTime(0,t0);
+      gOut.gain.linearRampToValueAtTime(vol,t0+Math.min(0.02,dur*0.15));
+      gOut.gain.setValueAtTime(vol,t0+dur*0.8);
+      gOut.gain.linearRampToValueAtTime(0,t0+dur);
+      src.start(t0); src.stop(t0+dur+0.01);
+    }
+
+    function fricative(hiFreq,voiced,pitch,dur,vol,t0){
+      // Noise source — quieter for voiced fricatives (Z, V)
+      var bufLen=ac.sampleRate*0.3;
+      var buf=ac.createBuffer(1,bufLen,ac.sampleRate);
+      var d=buf.getChannelData(0);
+      for(var i=0;i<bufLen;i++) d[i]=Math.random()*2-1;
+      var noise=ac.createBufferSource(); noise.buffer=buf; noise.loop=true;
+      var hp=ac.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=hiFreq;
+      var ng=ac.createGain();
+      noise.connect(hp); hp.connect(ng); ng.connect(master);
+      var noiseVol=voiced ? vol*0.18 : vol*0.55; // noise much quieter for voiced
+      ng.gain.setValueAtTime(0,t0);
+      ng.gain.linearRampToValueAtTime(noiseVol,t0+0.01);
+      ng.gain.setValueAtTime(noiseVol,t0+dur*0.8);
+      ng.gain.linearRampToValueAtTime(0,t0+dur);
+      noise.start(t0); noise.stop(t0+dur+0.01);
+      // Voiced buzz — dominant for Z and V
+      if(voiced){
+        var buzz=ac.createOscillator(); buzz.type='sawtooth'; buzz.frequency.value=pitch||120;
+        // Bandpass around alveolar resonance for Z character
+        var bp=ac.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=800; bp.Q.value=3;
+        var bg=ac.createGain();
+        buzz.connect(bp); bp.connect(bg); bg.connect(master);
+        bg.gain.setValueAtTime(0,t0);
+        bg.gain.linearRampToValueAtTime(vol*0.75,t0+0.008);
+        bg.gain.setValueAtTime(vol*0.75,t0+dur*0.85);
+        bg.gain.linearRampToValueAtTime(0,t0+dur);
+        buzz.start(t0); buzz.stop(t0+dur+0.01);
+      }
+    }
+
+    function nasal(pitch,dur,vol,t0){
+      var src=ac.createOscillator(); src.type='sawtooth'; src.frequency.value=pitch;
+      var bp=ac.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=280; bp.Q.value=12;
+      var notch=ac.createBiquadFilter(); notch.type='notch'; notch.frequency.value=800; notch.Q.value=5;
+      var g=ac.createGain();
+      src.connect(bp); bp.connect(notch); notch.connect(g); g.connect(master);
+      g.gain.setValueAtTime(0,t0);
+      g.gain.linearRampToValueAtTime(vol,t0+0.01);
+      g.gain.setValueAtTime(vol,t0+dur*0.85);
+      g.gain.linearRampToValueAtTime(0,t0+dur);
+      src.start(t0); src.stop(t0+dur+0.01);
+    }
+
+    function stop(dur,t0){
+      // Brief silence + click for stop consonants
+      var buf=ac.createBuffer(1,Math.floor(ac.sampleRate*0.02),ac.sampleRate);
+      var d=buf.getChannelData(0);
+      for(var i=0;i<d.length;i++) d[i]=(Math.random()*2-1)*Math.exp(-i/100);
+      var src=ac.createBufferSource(); src.buffer=buf;
+      var g=ac.createGain(); g.gain.value=0.15;
+      src.connect(g); g.connect(master);
+      src.start(t0); src.stop(t0+0.025);
+    }
+
+    // Pitch for voiced segments (robot-ish, slightly lower)
+    var P=130;
+
+    for(var pi=0;pi<phonemes.length;pi++){
+      var ph=phonemes[pi];
+      var dur=ph[1], vol=ph[2]||0.8;
+      switch(ph[0]){
+        case 'Z':  fricative(2000,true,P*0.8,dur,vol,t); break;
+        case 'IH': vowel(390,1990,P,dur,vol,t); break;
+        case 'EH': vowel(530,1840,P,dur,vol,t); break;
+        case 'EE': vowel(280,2250,P,dur,vol,t); break;
+        case 'AH': vowel(600,1000,P,dur,vol,t); break;
+        case 'AE': vowel(660,1720,P,dur,vol,t); break;
+        case 'OW': vowel(450,900,P,dur,vol,t);  break;
+        case 'UH': vowel(640,1200,P,dur,vol,t); break;
+        // R: approximant — low F3 (~1800Hz) with darkened F1/F2
+        case 'R':  vowel(400,1100,P,dur,vol,t); break;
+        // F: unvoiced labiodental — just noise, no buzz
+        case 'F':  fricative(3500,false,0,dur,vol,t); break;
+        // AY diphthong: glide from AE→EE over the duration
+        case 'AY':
+          (function(d,v,t0){
+            // Two overlapping vowel shapes that cross-fade
+            var src=ac.createOscillator(); src.type='sawtooth'; src.frequency.value=P;
+            var bp1=ac.createBiquadFilter(); bp1.type='bandpass'; bp1.Q.value=8;
+            var bp2=ac.createBiquadFilter(); bp2.type='bandpass'; bp2.Q.value=10;
+            var g1=ac.createGain(); var g2=ac.createGain(); var gOut=ac.createGain();
+            src.connect(bp1); bp1.connect(g1); g1.connect(gOut);
+            src.connect(bp2); bp2.connect(g2); g2.connect(gOut);
+            gOut.connect(master);
+            // F1: 660→280, F2: 1720→2250 (AE gliding to EE)
+            bp1.frequency.setValueAtTime(660,t0); bp1.frequency.linearRampToValueAtTime(280,t0+d);
+            bp2.frequency.setValueAtTime(1720,t0); bp2.frequency.linearRampToValueAtTime(2250,t0+d);
+            g1.gain.value=1.0; g2.gain.value=0.6;
+            gOut.gain.setValueAtTime(0,t0);
+            gOut.gain.linearRampToValueAtTime(v,t0+0.02);
+            gOut.gain.setValueAtTime(v,t0+d*0.85);
+            gOut.gain.linearRampToValueAtTime(0,t0+d);
+            src.start(t0); src.stop(t0+d+0.01);
+          })(dur,vol,t);
+          break;
+        // G: voiced velar stop
+        // Real G = silent closure → voiced burst → vowel onset
+        // Key: the burst needs MID frequencies (200-600Hz), not just sub-bass
+        case 'G':
+          (function(d,v,t0){
+            // 1. Brief pre-voiced murmur (closure voicing)
+            var murmur=ac.createOscillator(); murmur.type='sawtooth'; murmur.frequency.value=110;
+            var mlp=ac.createBiquadFilter(); mlp.type='lowpass'; mlp.frequency.value=300;
+            var mg=ac.createGain();
+            murmur.connect(mlp); mlp.connect(mg); mg.connect(master);
+            mg.gain.setValueAtTime(0,t0);
+            mg.gain.linearRampToValueAtTime(v*0.35,t0+0.01);
+            mg.gain.linearRampToValueAtTime(0,t0+d*0.45);
+            murmur.start(t0); murmur.stop(t0+d*0.5);
+            // 2. Sharp velar burst at release — the KEY part people hear as 'G'
+            // Use a pitched click: brief oscillator burst at ~250Hz
+            var burst=ac.createOscillator(); burst.type='sawtooth'; burst.frequency.value=250;
+            var bpf=ac.createBiquadFilter(); bpf.type='bandpass'; bpf.frequency.value=500; bpf.Q.value=1.5;
+            var bg=ac.createGain();
+            burst.connect(bpf); bpf.connect(bg); bg.connect(master);
+            var bt=t0+d*0.45;
+            bg.gain.setValueAtTime(0,bt);
+            bg.gain.linearRampToValueAtTime(v*1.4,bt+0.008); // sharp attack
+            bg.gain.linearRampToValueAtTime(0,bt+0.045);     // fast decay
+            burst.start(bt); burst.stop(bt+0.06);
+            // 3. Noise burst layered with the click (velar frication)
+            var nbLen=Math.floor(ac.sampleRate*0.04);
+            var nbuf=ac.createBuffer(1,nbLen,ac.sampleRate);
+            var nd=nbuf.getChannelData(0);
+            for(var ni=0;ni<nbLen;ni++) nd[ni]=(Math.random()*2-1)*Math.exp(-ni/(nbLen*0.4));
+            var ns=ac.createBufferSource(); ns.buffer=nbuf;
+            var nbpf=ac.createBiquadFilter(); nbpf.type='bandpass'; nbpf.frequency.value=1600; nbpf.Q.value=2;
+            var ng=ac.createGain(); ng.gain.value=v*0.8;
+            ns.connect(nbpf); nbpf.connect(ng); ng.connect(master);
+            ns.start(bt); ns.stop(bt+0.05);
+          })(dur,vol,t);
+          break;
+        // M: bilabial nasal — like N but slightly higher formant
+        case 'M':  nasal(P,dur,vol,t); break;
+        case 'KS': stop(0.02,t); fricative(4000,false,0,dur,vol*0.7,t+0.02); break;
+        case 'V':
+          // Labiodental V: almost entirely voiced, just a whisper of high noise
+          (function(d,v,t0){
+            var buzz=ac.createOscillator(); buzz.type='sawtooth'; buzz.frequency.value=P;
+            var bp=ac.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=600; bp.Q.value=2;
+            var bg=ac.createGain();
+            buzz.connect(bp); bp.connect(bg); bg.connect(master);
+            bg.gain.setValueAtTime(0,t0);
+            bg.gain.linearRampToValueAtTime(v*0.85,t0+0.01);
+            bg.gain.setValueAtTime(v*0.85,t0+d*0.85);
+            bg.gain.linearRampToValueAtTime(0,t0+d);
+            buzz.start(t0); buzz.stop(t0+d+0.01);
+            // Tiny lip-friction noise (much quieter than Z)
+            var bLen=Math.floor(ac.sampleRate*0.1);
+            var nbuf=ac.createBuffer(1,bLen,ac.sampleRate);
+            var nd=nbuf.getChannelData(0);
+            for(var ni=0;ni<bLen;ni++) nd[ni]=Math.random()*2-1;
+            var ns=ac.createBufferSource(); ns.buffer=nbuf; ns.loop=true;
+            var nhp=ac.createBiquadFilter(); nhp.type='highpass'; nhp.frequency.value=3500;
+            var ng=ac.createGain();
+            ns.connect(nhp); nhp.connect(ng); ng.connect(master);
+            ng.gain.setValueAtTime(0,t0);
+            ng.gain.linearRampToValueAtTime(v*0.06,t0+0.01);
+            ng.gain.linearRampToValueAtTime(0,t0+d);
+            ns.start(t0); ns.stop(t0+d+0.01);
+          })(dur,vol,t);
+          break;
+        case 'N':  nasal(P,dur,vol,t); break;
+        case '_':  break; // silence
+      }
+      t+=dur;
+    }
+  }catch(e){}
+}
+
+// ── WORD DEFINITIONS ────────────────────────────────────────────
+// "Zix/Zeven" — Z-IH-KS  Z-EH-V-EH-N
+function speakZixZeven(){
+  phonemeSynth([
+    ['Z', 0.11, 0.9],
+    ['IH',0.16, 0.9],
+    ['KS',0.13, 0.8],
+    ['_', 0.14],       // pause between words
+    ['Z', 0.11, 0.9],
+    ['EH',0.17, 0.9],
+    ['V', 0.10, 0.8],
+    ['EH',0.15, 0.9],
+    ['N', 0.20, 0.85]
+  ]);
+}
+
+// "Level N" — phonemes + tonal number
+function speakLevel(n){
+  phonemeSynth([
+    ['EH',0.10,0.75],
+    ['V', 0.09,0.75],
+    ['EH',0.12,0.75],
+    ['_', 0.08]
+  ]);
+  // Play N short tones for the number
+  setTimeout(function(){
+    try{
+      var ac=getAC(); if(ac.state==='suspended') ac.resume();
+      var t=ac.currentTime+0.02;
+      for(var i=0;i<Math.min(n,9);i++){
+        (function(ii,st){
+          var o=ac.createOscillator(),g=ac.createGain();
+          o.connect(g); g.connect(ac.destination);
+          o.type='square'; o.frequency.value=660+ii*55;
+          g.gain.setValueAtTime(0.12,st); g.gain.linearRampToValueAtTime(0,st+0.08);
+          o.start(st); o.stop(st+0.1);
+        })(i, t+i*0.11);
+      }
+    }catch(e){}
+  }, 350);
+}
+
+// Shared reverb builder — returns {dry, wet} gain nodes to connect through
+function makeReverb(ac, decaySec, wetVol){
+  decaySec=decaySec||1.2; wetVol=wetVol||0.4;
+  var len=Math.floor(ac.sampleRate*decaySec);
+  var buf=ac.createBuffer(2,len,ac.sampleRate);
+  for(var ch=0;ch<2;ch++){
+    var d=buf.getChannelData(ch);
+    for(var i=0;i<len;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.2);
+  }
+  var conv=ac.createConvolver(); conv.buffer=buf;
+  var dry=ac.createGain(); dry.gain.value=1-wetVol;
+  var wet=ac.createGain(); wet.gain.value=wetVol;
+  dry.connect(ac.destination);
+  conv.connect(wet); wet.connect(ac.destination);
+  return {dry:dry, conv:conv};
+}
+
+// "Game Over"
+// "Game" = G + AY (long diphthong) + M
+// "Over" = OW + V + UH (schwa-r)
+function speakGameOver(){
+  phonemeSynth([
+    ['G',  0.14, 1.0],  // "g" — longer, louder
+    ['AY', 0.24, 0.95],  // "ame" — long diphthong
+    ['M',  0.16, 0.85],  // "m" nasal closure
+    ['_',  0.16],         // word gap
+    ['OW', 0.22, 0.95],  // "o" in over
+    ['V',  0.11, 0.82],  // "v"
+    ['UH', 0.18, 0.85],  // "er" schwa
+  ]);
+}
+
+// "Go!" — bright rising signal with reverb
+function speakGo(){
+  try{
+    var ac=getAC(); if(ac.state==='suspended') ac.resume();
+    var rv=makeReverb(ac,0.8,0.35);
+    var t=ac.currentTime+0.03;
+    [[523,0.06],[659,0.06],[784,0.06],[1047,0.16]].forEach(function(n){
+      var o=ac.createOscillator(),g=ac.createGain();
+      o.connect(g); g.connect(rv.dry); g.connect(rv.conv);
+      o.type='square'; o.frequency.value=n[0];
+      g.gain.setValueAtTime(0.13,t); g.gain.linearRampToValueAtTime(0,t+n[1]);
+      o.start(t); o.stop(t+n[1]+0.01);
+      t+=n[1]+0.01;
+    });
+  }catch(e){}
+}
+
+// "Combo!" tonal stings with reverb
+function speakCombo(n){
+  var notes=n===6?[523,659,784,1047,1319]:[587,740,880,1175,1480,1760];
+  try{
+    var ac=getAC(); if(ac.state==='suspended') ac.resume();
+    var rv=makeReverb(ac,1.0,0.4);
+    var t=ac.currentTime+0.02;
+    notes.forEach(function(f){
+      var o=ac.createOscillator(),g=ac.createGain();
+      o.connect(g); g.connect(rv.dry); g.connect(rv.conv);
+      o.type='square'; o.frequency.value=f;
+      g.gain.setValueAtTime(0.12,t); g.gain.linearRampToValueAtTime(0,t+0.08);
+      o.start(t); o.stop(t+0.1);
+      t+=0.09;
+    });
+  }catch(e){}
+}
+
+// "Extra Life!"
+// "Extra" = EH + KS + T(stop) + R + AH
+// "Life"  = AY (single syllable diphthong, not too long) + F
+function speakExtraLife(){
+  phonemeSynth([
+    ['EH', 0.11, 0.95],  // "e"
+    ['KS', 0.09, 0.85],  // "x"
+    ['_',  0.03],         // brief stop gap for T
+    ['R',  0.09, 0.85],  // "tr" — T+R blend
+    ['AH', 0.13, 0.90],  // "a"
+    ['_',  0.16],         // word gap
+    ['AY', 0.16, 0.95],  // "li" — single clean diphthong, not drawn out
+    ['F',  0.14, 0.82],  // "fe" — unvoiced end, held long enough to hear
+  ]);
+}
+
+function speak(phrase){
+  // Speech is never muted — only music respects musicMuted
+  if(phrase==='title')      speakZixZeven();
+  else if(phrase==='go')         speakGo();
+  else if(phrase==='levelup')    speakLevel(game?game.level:1);
+  else if(phrase==='combo6')     speakCombo(6);
+  else if(phrase==='combo7')     speakCombo(7);
+  else if(phrase==='gameover')   speakGameOver();
+  else if(phrase==='extralife')  speakExtraLife();
+}
+
+loadHighScores();
+function toggleMute(){
+  musicMuted=!musicMuted;
+  try{ localStorage.setItem(MUTE_KEY, musicMuted?'1':'0'); }catch(e){}
+  var btn=document.getElementById('muteBtn');
+  if(musicMuted){
+    stopMusic(); stopTitleMusic();
+    btn.textContent='✕'; btn.classList.add('muted');
+  } else {
+    btn.textContent='♪'; btn.classList.remove('muted');
+    if(game && game.state==='playing') startMusic((game.level-1)%2);
+    else startTitleMusic();
+  }
+}
+// Reflect saved mute preference on the button as soon as the DOM is ready
+(function applySavedMuteState(){
+  var btn=document.getElementById('muteBtn');
+  if(!btn) return;
+  if(musicMuted){ btn.textContent='✕'; btn.classList.add('muted'); }
+  else { btn.textContent='♪'; btn.classList.remove('muted'); }
+})();
+
+// ── BANNER / OVERLAY ────────────────────────────────────────────
+var bannerTO=null;
+function flashBanner(text,color){
+  var b=document.getElementById('banner');
+  b.style.color=color; b.style.textShadow='0 0 24px '+color;
+  b.textContent=text; b.style.opacity='1';
+  clearTimeout(bannerTO);
+  bannerTO=setTimeout(function(){ b.style.opacity='0'; },1700);
+}
+function showOverlay(html){
+  var ov=document.getElementById('overlay');
+  if(html!==undefined) ov.innerHTML=html;
+  ov.style.display='flex';
+}
+function drawInitialHearts(n){
+  var hsvg=document.getElementById('hearts-svg');
+  if(!hsvg) return;
+  var hw=14,gap=4,totalW=n*(hw+gap)-gap;
+  hsvg.setAttribute('width',totalW); hsvg.setAttribute('viewBox','0 0 '+totalW+' 14');
+  var h='';
+  for(var li=0;li<n;li++){
+    var ox=li*(hw+gap);
+    h+='<path d="M'+(ox+7)+',12 C'+(ox+7)+',12 '+(ox+1)+',8 '+(ox+1)+',5 C'+(ox+1)+',2 '+(ox+4)+',1 '+(ox+7)+',4 C'+(ox+10)+',1 '+(ox+13)+',2 '+(ox+13)+',5 C'+(ox+13)+',8 '+(ox+7)+',12 '+(ox+7)+',12 Z" fill="#ff2244" stroke="#ff4466" stroke-width="0.8" style="filter:drop-shadow(0 0 3px #ff2244aa)"/>';
+  }
+  hsvg.innerHTML=h;
+}
+drawInitialHearts(3);
+
+function showInstructions(){
+  var ss=document.getElementById('startscreen');
+  ss.classList.add('fade-out');
+  // Unlock AudioContext on this user gesture and pre-build reverb IR
+  try{ var a=getAC(); if(a.state==='suspended') a.resume(); getReverbIR(); }catch(e){}
+  // Sequence: fade out → show instructions, then after a beat:
+  // speak "ZIX/ZEVEN" → silence → funky music
+  setTimeout(function(){
+    ss.style.display='none';
+    var ov=document.getElementById('overlay');
+    ov.style.display='flex';
+  }, 440);
+  // Audio sequence: pause → speak → silence → music
+  setTimeout(function(){
+    speak('title');                               // "Zix/Zeven"
+    setTimeout(function(){
+      startTitleMusic();                          // funky music after speech + reverb clears
+    }, 2800);
+  }, 500);
+}
+
+function hideOverlay(){ document.getElementById('overlay').style.display='none'; }
+
+// ── GAME ────────────────────────────────────────────────────────
+function Game(){
+  this.level=1; this.score=0; this.lives=3; this.state='playing';
+  this.frame=0; this.multiMult=1; this.multiTimer=0; this.multiColor='#fff'; this.lastSfxFr=0;
+  this._initLevel();
+}
+
+Game.prototype.onResize=function(){ this._calcBounds(); };
+
+Game.prototype._calcBounds=function(){
+  var areaW=canvas.width-MARGIN*2, areaH=canvas.height-(UI_H+6)-MARGIN;
+  this.cols=Math.floor(areaW/CELL); this.rows=Math.floor(areaH/CELL);
+  this.offX=MARGIN+Math.floor((areaW-this.cols*CELL)/2);
+  this.offY=(UI_H+6)+Math.floor((areaH-this.rows*CELL)/2);
+};
+
+Game.prototype._initLevel=function(){
+  this._calcBounds(); this._initGrid();
+  this.player={col:0,row:Math.floor(this.rows/2),drawing:false,path:[],safeCol:0,safeRow:Math.floor(this.rows/2)};
+  this.enemies=this._spawnEnemies(); this.sparx=this._spawnSparx();
+  this.mineDroppers=this._spawnMineDroppers(); // Mizers
+  this.mineEggs=[];                             // Egg mines dropped by Mizers
+  this.particles=[];
+  this.extraHeart=null;
+  this._heartTimer=0;
+  this.pct=0; this.multiMult=1; this.multiTimer=0;
+  if(this.level>=7 && this.level%7===0){ this._heartTimer=180; }
+};
+
+Game.prototype._initGrid=function(){
+  var r,c; this.grid=[];
+  for(r=0;r<this.rows;r++) this.grid.push(new Uint8Array(this.cols));
+  for(c=0;c<this.cols;c++){ this.grid[0][c]=1; this.grid[this.rows-1][c]=1; }
+  for(r=0;r<this.rows;r++){ this.grid[r][0]=1; this.grid[r][this.cols-1]=1; }
+};
+
+Game.prototype._spawnEnemies=function(){
+  var lv=this.level;
+  // Progression table: each level introduces one small change.
+  // Format: [count, trailCount, baseSpeed]
+  // count     = total enemies
+  // trailCount = how many of them have particle trails (always the last N spawned)
+  // baseSpeed  = movement speed multiplier
+  //
+  // L1:  1 zixor,  no trails,        slow
+  // L2:  1Z+1V,    no trails,        slightly faster
+  // L3:  1Z+1V,    1 trail (zixor),  same speed
+  // L4:  1Z+1V,    2 trails,         faster
+  // L5:  2Z+1V,    2 trails,         same speed
+  // L6:  2Z+2V,    2 trails,         faster
+  // L7:  2Z+2V,    3 trails,         same
+  // L8:  2Z+2V,    4 trails,         faster
+  // L9:  3Z+2V,    4 trails,         same
+  // L10: 3Z+3V,    4 trails,         faster
+  // L11+: continue adding enemies and trails gradually
+  var count, trailCount, spd;
+  if     (lv===1){ count=1; trailCount=0; spd=1.0; }
+  else if(lv===2){ count=2; trailCount=0; spd=1.2; }
+  else if(lv===3){ count=2; trailCount=1; spd=1.2; }
+  else if(lv===4){ count=2; trailCount=2; spd=1.5; }
+  else if(lv===5){ count=3; trailCount=2; spd=1.5; }
+  else if(lv===6){ count=2; trailCount=1; spd=1.5; } // Mizer debuts — step back regular enemies
+  else if(lv===7){ count=3; trailCount=2; spd=1.5; } // recover to 3 regular + 1 Mizer
+  else if(lv===8){ count=3; trailCount=3; spd=1.8; }
+  else if(lv===9){ count=4; trailCount=3; spd=1.8; }
+  else if(lv===10){count=4; trailCount=4; spd=2.0; }
+  else {
+    // Level 11+: keep adding gradually
+    count=Math.min(4+Math.floor((lv-10)/2), 10);
+    trailCount=Math.min(count, 4+Math.floor((lv-10)/3));
+    spd=2.0+((lv-10)*0.18);
+  }
+
+  var list=[];
+  var cx=this.offX+this.cols*CELL/2, cy=this.offY+this.rows*CELL/2;
+  var rad=Math.min(this.cols,this.rows)*CELL*0.22;
+  // Trail enemies are the last trailCount in the list
+  var trailStart=count-trailCount;
+  for(var i=0;i<count;i++){
+    var ang=(i/count)*Math.PI*2;
+    list.push({
+      type:(i%2===1)?'zevenor':'zixor',
+      x:cx+Math.cos(ang)*rad, y:cy+Math.sin(ang)*rad,
+      vx:Math.cos(ang+Math.PI/2)*spd*(Math.random()>0.5?1:-1),
+      vy:Math.sin(ang+Math.PI/2)*spd*(Math.random()>0.5?1:-1),
+      angle:Math.random()*Math.PI*2, spin:(Math.random()-0.5)*0.07, phase:Math.random()*Math.PI*2,
+      trail: i>=trailStart  // only last trailCount enemies leave trails
+    });
+  }
+  return list;
+};
+
+Game.prototype._spawnSparx=function(){
+  var spd=0.0008+this.level*0.00015;
+  return[{t:0.0,dir:1,speed:spd},{t:0.5,dir:-1,speed:spd*0.88}];
+};
+
+// ── MIZER (mine-dropper) ────────────────────────────────────────
+Game.prototype._spawnMineDroppers=function(){
+  var lv=this.level;
+  if(lv<MINEDROP_LEVEL) return [];
+  // One Mizer at level MINEDROP_LEVEL, +1 every 6 levels, max 3
+  var count=Math.min(1+Math.floor((lv-MINEDROP_LEVEL)/6), 3);
+  // Slow speed, grows gently
+  var spd=Math.min(0.38+(lv-MINEDROP_LEVEL)*0.025, 1.0);
+  // Drop interval shortens with level (more mines later)
+  var interval=Math.max(210, 380-lv*10);
+  var cx=this.offX+this.cols*CELL/2, cy=this.offY+this.rows*CELL/2;
+  var rad=Math.min(this.cols,this.rows)*CELL*0.18;
+  var list=[];
+  for(var i=0;i<count;i++){
+    var ang=(i/Math.max(count,1))*Math.PI*2;
+    list.push({
+      x:cx+Math.cos(ang)*rad, y:cy+Math.sin(ang)*rad,
+      vx:Math.cos(ang+1.2)*spd*(Math.random()>0.5?1:-1),
+      vy:Math.sin(ang+1.2)*spd,
+      angle:0, spin:0.022, phase:Math.random()*Math.PI*2,
+      dropTimer:interval+Math.floor(Math.random()*180),
+      dropInterval:interval
+    });
+  }
+  return list;
+};
+
+Game.prototype._moveMineDroppers=function(){
+  var offX=this.offX,offY=this.offY,cols=this.cols,rows=this.rows,grid=this.grid;
+  var minX=offX+CELL,maxX=offX+(cols-1)*CELL,minY=offY+CELL,maxY=offY+(rows-1)*CELL;
+  var maxEggsOnField=Math.min(4+Math.floor(this.level/3), 12);
+  for(var i=0;i<this.mineDroppers.length;i++){
+    var m=this.mineDroppers[i];
+    m.phase+=0.022; m.angle+=m.spin;
+    var nx=m.x+m.vx, ny=m.y+m.vy;
+    var gc=function(px){return Math.max(0,Math.min(cols-1,Math.floor((px-offX)/CELL)));};
+    var gr=function(py){return Math.max(0,Math.min(rows-1,Math.floor((py-offY)/CELL)));};
+    if(nx<minX||nx>maxX||grid[gr(ny)][gc(nx)]){m.vx=-m.vx;nx=m.x+m.vx;}
+    if(ny<minY||ny>maxY||grid[gr(ny)][gc(nx)]){m.vy=-m.vy;ny=m.y+m.vy;}
+    m.x=nx; m.y=ny;
+    // Drop egg mine
+    m.dropTimer--;
+    if(m.dropTimer<=0){
+      if(this.mineEggs.length<maxEggsOnField){
+        this.mineEggs.push({
+          x:m.x, y:m.y,
+          life:780, maxLife:780, // 13 seconds
+          phase:Math.random()*Math.PI*2,
+          r:11 // collision radius
+        });
+        // Brief flash to signal the drop
+        sfx.draw();
+      }
+      m.dropTimer=m.dropInterval+Math.floor(Math.random()*120);
+    }
+  }
+};
+
+Game.prototype._updateMineEggs=function(){
+  for(var i=this.mineEggs.length-1;i>=0;i--){
+    this.mineEggs[i].life--;
+    this.mineEggs[i].phase+=0.05;
+    if(this.mineEggs[i].life<=0) this.mineEggs.splice(i,1);
+  }
+};
+
+
+Game.prototype._sparxPos=function(s){
+  var cols=this.cols,rows=this.rows,perim=2*(cols+rows-2);
+  var t=((s.t%1)+1)%1, idx=Math.floor(t*perim), col,row;
+  if(idx<cols){col=idx;row=0;}
+  else if(idx<cols+rows-1){col=cols-1;row=idx-cols+1;}
+  else if(idx<2*cols+rows-2){col=cols-1-(idx-(cols+rows-2));row=rows-1;}
+  else{col=0;row=rows-1-(idx-(2*cols+rows-3));}
+  col=Math.max(0,Math.min(cols-1,col)); row=Math.max(0,Math.min(rows-1,row));
+  return{x:this.offX+col*CELL+CELL/2,y:this.offY+row*CELL+CELL/2,col:col,row:row};
+};
+
+Game.prototype.update=function(){
+  if(this.state!=='playing') return;
+  this.frame++;
+  if(this.multiTimer>0){this.multiTimer--;if(this.multiTimer<=0)this.multiMult=1;}
+  this._moveEnemies(); this._moveSparx(); this._moveMineDroppers(); this._updateParticles(); this._updateMineEggs(); this._updateHeart(); this._checkCollisions();
+  this.updateLeash();
+  // Safety: if player is in unclaimed space but not drawing, rescue immediately
+  if(!this.player.drawing && !this.grid[this.player.row][this.player.col]){
+    // Always rescue to left border at player's approximate row — guaranteed claimed+frontier
+    this.player.drawing=false;
+    this.player.path=[];
+    this.player.col=0;
+    this.player.row=Math.max(1,Math.min(this.rows-2,this.player.row));
+    this.player.safeCol=0;
+    this.player.safeRow=this.player.row;
+    this._leashTarget=null;
+    this._dragMode=false;
+  }
+  // Also verify safeCol/safeRow is still on claimed territory
+  if(!this.grid[this.player.safeRow]||!this.grid[this.player.safeRow][this.player.safeCol]){
+    this.player.safeCol=0;
+    this.player.safeRow=Math.floor(this.rows/2);
+  }
+  this.pct=this._calcPct();
+  if(this.pct>=0.67){
+    this.state='levelclear'; stopMusic(); sfx.levelup();
+    // Clear any floating banners (combo, etc) so they don't overlap level screen
+    clearTimeout(bannerTO);
+    var b=document.getElementById('banner'); if(b) b.style.opacity='0';
+    var self=this; setTimeout(function(){self._nextLevel();},2200);
+  }
+  this._updateHUD();
+};
+
+Game.prototype._updateParticles=function(){
+  for(var i=this.particles.length-1;i>=0;i--){
+    this.particles[i].life--;
+    if(this.particles[i].life<=0) this.particles.splice(i,1);
+  }
+};
+
+// Extra life heart: spawns in unclaimed territory on bonus levels
+Game.prototype._updateHeart=function(){
+  // Count down to spawn
+  if(this._heartTimer>0){
+    this._heartTimer--;
+    if(this._heartTimer===0) this._spawnHeart();
+    return;
+  }
+  if(!this.extraHeart) return;
+
+  // Tick lifetime
+  this.extraHeart.life--;
+  if(this.extraHeart.life<=0){ this.extraHeart=null; return; }
+
+  // Check if player collected it (within ~24px)
+  var hx=this.extraHeart.x, hy=this.extraHeart.y;
+  var px=this.offX+this.player.col*CELL+CELL/2;
+  var py=this.offY+this.player.row*CELL+CELL/2;
+  var dx=px-hx, dy=py-hy;
+  if(dx*dx+dy*dy < 24*24){
+    this.extraHeart=null;
+    if(this.lives<3){
+      this.lives++;
+      this._updateHUD();
+      flashBanner('EXTRA LIFE!','#ff2244');
+      // Stop music, play collect SFX, silence, speak, then resume music
+      stopMusic();
+      sfx.claim();
+      var self=this;
+      setTimeout(function(){
+        speak('extralife');
+        setTimeout(function(){
+          if(game && game.state==='playing') startMusic((game.level-1)%2);
+        }, 2200); // speech ~1s + reverb ~1s + buffer
+      }, 350); // let collect SFX finish first
+    }
+    // If already at max lives, just collect silently (no audio interruption)
+  }
+};
+
+Game.prototype._spawnHeart=function(){
+  // Pick a random unclaimed interior cell well away from border
+  var cols=this.cols, rows=this.rows, grid=this.grid;
+  var candidates=[];
+  var margin=Math.floor(Math.min(cols,rows)*0.2);
+  for(var r=margin;r<rows-margin;r++){
+    for(var c=margin;c<cols-margin;c++){
+      if(!grid[r][c]) candidates.push([r,c]);
+    }
+  }
+  if(candidates.length===0) return;
+  var pick=candidates[Math.floor(Math.random()*candidates.length)];
+  this.extraHeart={
+    x: this.offX+pick[1]*CELL+CELL/2,
+    y: this.offY+pick[0]*CELL+CELL/2,
+    life: 420,    // 7 seconds at 60fps
+    maxLife: 420
+  };
+};
+
+Game.prototype._moveEnemies=function(){
+  var offX=this.offX,offY=this.offY,cols=this.cols,rows=this.rows,grid=this.grid;
+  var minX=offX+CELL,maxX=offX+(cols-1)*CELL,minY=offY+CELL,maxY=offY+(rows-1)*CELL;
+  var maxSpd=3.5+this.level*0.15; // hard cap scales slowly
+  var trailLife=Math.min(140, 55+this.level*6);
+  for(var i=0;i<this.enemies.length;i++){
+    var e=this.enemies[i]; e.angle+=e.spin; e.phase+=0.033;
+    var nx=e.x+e.vx,ny=e.y+e.vy;
+    var gc=function(px){return Math.max(0,Math.min(cols-1,Math.floor((px-offX)/CELL)));};
+    var gr=function(py){return Math.max(0,Math.min(rows-1,Math.floor((py-offY)/CELL)));};
+    if(nx<minX||nx>maxX||grid[gr(ny)][gc(nx)]){e.vx=-e.vx;nx=e.x+e.vx;}
+    if(ny<minY||ny>maxY||grid[gr(ny)][gc(nx)]){e.vy=-e.vy;ny=e.y+e.vy;}
+    e.x=nx;e.y=ny;
+    var spd=Math.sqrt(e.vx*e.vx+e.vy*e.vy);
+    if(spd>maxSpd){e.vx=e.vx/spd*maxSpd;e.vy=e.vy/spd*maxSpd;}
+    if(spd<0.4){e.vx=(Math.random()-0.5)*2;e.vy=(Math.random()-0.5)*2;}
+    // Only emit trail if this specific enemy has trail:true
+    if(e.trail && this.frame%3===0){
+      this.particles.push({
+        x:e.x, y:e.y,
+        life:trailLife, maxLife:trailLife,
+        color:e.type==='zixor'?'255,102,0':'255,0,255',
+        r:9+Math.random()*4
+      });
+    }
+  }
+};
+
+Game.prototype._moveSparx=function(){
+  for(var i=0;i<this.sparx.length;i++){
+    var s=this.sparx[i]; s.t=((s.t+s.dir*s.speed)%1+1)%1;
+  }
+};
+
+Game.prototype._checkCollisions=function(){
+  var player=this.player,i,j,e,sp,ec,er,pp;
+  var plOnClaimed=this.grid[player.row][player.col];
+  var plPx=this.offX+player.col*CELL+CELL/2, plPy=this.offY+player.row*CELL+CELL/2;
+
+  // Enemies only threaten the drawn line and cannot kill player on claimed border
+  if(player.drawing&&player.path.length>1){
+    for(i=0;i<this.enemies.length;i++){
+      e=this.enemies[i];
+      ec=Math.round((e.x-this.offX)/CELL); er=Math.round((e.y-this.offY)/CELL);
+      for(j=0;j<player.path.length;j++){
+        pp=player.path[j];
+        // Skip the first path cell — it's on claimed territory (the start point)
+        if(j===0) continue;
+        if(Math.abs(ec-pp.col)<=1&&Math.abs(er-pp.row)<=1){this._killPlayer();return;}
+      }
+    }
+  }
+
+  // Zarx (sparx) kill player anywhere — on border or drawing
+  for(i=0;i<this.sparx.length;i++){
+    sp=this._sparxPos(this.sparx[i]);
+    if(Math.abs(sp.col-player.col)<=1&&Math.abs(sp.row-player.row)<=1){this._killPlayer();return;}
+    if(player.drawing){
+      for(j=0;j<player.path.length;j++){
+        pp=player.path[j];
+        if(Math.abs(sp.col-pp.col)<=1&&Math.abs(sp.row-pp.row)<=1){this._killPlayer();return;}
+      }
+    }
+  }
+
+  // Particle trails — only dangerous in unclaimed space
+  if(this.particles&&this.particles.length){
+    for(i=0;i<this.particles.length;i++){
+      var pt=this.particles[i];
+      if(pt.life/pt.maxLife<0.2) continue;
+      // Don't kill player if they're safely on claimed territory
+      if(!plOnClaimed){
+        var dx=pt.x-plPx, dy=pt.y-plPy;
+        if(dx*dx+dy*dy < pt.r*pt.r){ this._killPlayer(); return; }
+      }
+      // Still kill if touching the drawn path (unclaimed cells only)
+      if(player.drawing){
+        for(j=1;j<player.path.length;j++){
+          pp=player.path[j];
+          var ppx=this.offX+pp.col*CELL+CELL/2, ppy=this.offY+pp.row*CELL+CELL/2;
+          var dx2=pt.x-ppx, dy2=pt.y-ppy;
+          if(dx2*dx2+dy2*dy2<pt.r*pt.r){this._killPlayer();return;}
+        }
+      }
+    }
+  }
+  // ── Mine-dropper (Mizer) contact: kills player, Mizer survives ──
+  if(this.mineDroppers){
+    for(i=0;i<this.mineDroppers.length;i++){
+      var m=this.mineDroppers[i];
+      var mc=Math.round((m.x-this.offX)/CELL), mr=Math.round((m.y-this.offY)/CELL);
+      if(Math.abs(mc-player.col)<=1&&Math.abs(mr-player.row)<=1){this._killPlayer();return;}
+      if(player.drawing){
+        for(j=1;j<player.path.length;j++){
+          pp=player.path[j];
+          if(Math.abs(mc-pp.col)<=1&&Math.abs(mr-pp.row)<=1){this._killPlayer();return;}
+        }
+      }
+    }
+  }
+  // ── Egg mine contact: kills player, mine explodes and vanishes ──
+  if(this.mineEggs){
+    for(i=this.mineEggs.length-1;i>=0;i--){
+      var egg=this.mineEggs[i];
+      var edx=egg.x-plPx, edy=egg.y-plPy;
+      if(edx*edx+edy*edy<egg.r*egg.r){
+        this.mineEggs.splice(i,1); this._killPlayer(); return;
+      }
+      if(player.drawing){
+        for(j=1;j<player.path.length;j++){
+          pp=player.path[j];
+          var ppx2=this.offX+pp.col*CELL+CELL/2, ppy2=this.offY+pp.row*CELL+CELL/2;
+          var pdx=egg.x-ppx2, pdy=egg.y-ppy2;
+          if(pdx*pdx+pdy*pdy<egg.r*egg.r){
+            this.mineEggs.splice(i,1); this._killPlayer(); return;
+          }
+        }
+      }
+    }
+  }
+};
+
+Game.prototype._killPlayer=function(){
+  this.player.drawing=false;this.player.path=[];
+  this.lives--;sfx.death();this.state='dead';
+  var self=this;
+  setTimeout(function(){
+    if(self.lives<=0){
+      self.state='gameover';
+      stopMusic();      // stop in-game music
+      stopTitleMusic(); // stop any title/level music timer still pending
+      saveHighScore(self.score, self.level);
+      // Play the descending gameover SFX first
+      sfx.gameover();
+      // After SFX finishes (~0.9s) + a breath, show screen and speak simultaneously
+      setTimeout(function(){
+        showOverlay(
+          '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100%;gap:18px;padding:40px 20px;">'
+          +'<div style="font-size:20px;color:#ff0055;text-shadow:0 0 18px #ff0055;text-align:center;line-height:1.7;">GAME<br>OVER</div>'
+          +'<div style="font-size:9px;color:#ffff00;letter-spacing:2px;margin-bottom:4px;">SCORE: '+self.score+'</div>'
+          +getHighScoreHTML(self.score)
+          +'<button class="start-btn" onclick="startGame()">&#9654; RETRY</button>'
+          +'</div>'
+        );
+        speak('gameover');
+      }, 1800); // sfx.gameover ~0.9s + 900ms silence
+    } else {
+      self.state='playing';
+      self.player={col:0,row:Math.floor(self.rows/2),drawing:false,path:[],safeCol:0,safeRow:Math.floor(self.rows/2)};
+    }
+  },900);
+};
+
+Game.prototype._nextLevel=function(){
+  this.level++;this._initLevel();
+  // Pause gameplay during announcement — canvas overlay handles the visual
+  this.state='levelclear';
+  var self=this;
+  // pause → "Zix/Zeven" → "Go!" → music + gameplay resume
+  setTimeout(function(){
+    speak('title');
+    setTimeout(function(){ speak('go'); }, 1600);
+    setTimeout(function(){
+      self.state='playing';
+      if(game && game.level===self.level) startMusic((self.level-1)%2);
+    }, 3400);
+  }, 400);
+};
+
+Game.prototype._fillClaimed=function(){
+  var cols=this.cols,rows=this.rows,grid=this.grid,i,r,c;
+  // Stamp path onto grid first
+  for(i=0;i<this.player.path.length;i++){var p=this.player.path[i];grid[p.row][p.col]=1;}
+
+  var visited=[];
+  for(r=0;r<rows;r++) visited.push(new Uint8Array(cols));
+  var queue=[];
+  var D=[[0,1],[0,-1],[1,0],[-1,0]];
+
+  // Flood-fill from regular enemies AND mine-droppers — all protect their region
+  var allSeeds=this.enemies.concat(this.mineDroppers||[]);
+  for(i=0;i<allSeeds.length;i++){
+    var e=allSeeds[i];
+    var startC=Math.max(1,Math.min(cols-2,Math.round((e.x-this.offX)/CELL)));
+    var startR=Math.max(1,Math.min(rows-2,Math.round((e.y-this.offY)/CELL)));
+
+    if(!grid[startR][startC]){
+      // Nearest cell is unclaimed — use it directly
+      if(!visited[startR][startC]){visited[startR][startC]=1;queue.push([startR,startC]);}
+    } else {
+      // Nearest cell is claimed (path or existing) — spiral outward to find nearest unclaimed
+      var found=false;
+      var seen={};
+      var bfsQ=[[startR,startC]];
+      seen[startR+','+startC]=1;
+      var limit=0;
+      while(bfsQ.length && limit<120 && !found){
+        limit++;
+        var cur2=bfsQ.shift(),br=cur2[0],bc=cur2[1];
+        for(var di=0;di<4;di++){
+          var nr2=br+D[di][0],nc2=bc+D[di][1];
+          if(nr2<1||nr2>=rows-1||nc2<1||nc2>=cols-1) continue;
+          var key=nr2+','+nc2;
+          if(seen[key]) continue;
+          seen[key]=1;
+          if(!grid[nr2][nc2]){
+            // Found the nearest unclaimed cell
+            if(!visited[nr2][nc2]){visited[nr2][nc2]=1;queue.push([nr2,nc2]);}
+            found=true; break;
+          }
+          bfsQ.push([nr2,nc2]);
+        }
+      }
+    }
+  }
+
+  // Flood-fill outward from all enemy seed points
+  while(queue.length){
+    var cur=queue.pop(),cr=cur[0],cc=cur[1];
+    for(i=0;i<4;i++){
+      var nr=cr+D[i][0],nc=cc+D[i][1];
+      if(nr<0||nr>=rows||nc<0||nc>=cols||visited[nr][nc]||grid[nr][nc]) continue;
+      visited[nr][nc]=1;queue.push([nr,nc]);
+    }
+  }
+
+  // Claim everything not reachable by any enemy
+  var gained=0;
+  for(r=1;r<rows-1;r++) for(c=1;c<cols-1;c++) if(!grid[r][c]&&!visited[r][c]){grid[r][c]=1;gained++;}
+  return gained;
+};
+
+Game.prototype._checkTrapped=function(){
+  for(var i=0;i<this.enemies.length;i++){
+    var e=this.enemies[i];
+    var ec=Math.max(1,Math.min(this.cols-2,Math.round((e.x-this.offX)/CELL)));
+    var er=Math.max(1,Math.min(this.rows-2,Math.round((e.y-this.offY)/CELL)));
+    if(this.grid[er][ec]){
+      var mult=e.type==='zixor'?6:7;
+      this.multiMult=mult;this.multiTimer=mult*60;this.multiColor=e.type==='zixor'?'#ff6600':'#ff00ff';
+      flashBanner(mult+'x COMBO!',this.multiColor);
+      speak(mult===6?'combo6':'combo7');
+      if(e.type==='zixor') sfx.multi6(); else sfx.multi7();
+      e.x=this.offX+this.cols*CELL/2;e.y=this.offY+this.rows*CELL/2;
+      e.vx=(Math.random()-0.5)*3;e.vy=(Math.random()-0.5)*3;
+    }
+  }
+  // Mizers enclosed in claimed territory: relocate silently, no bonus
+  if(this.mineDroppers){
+    for(var j=0;j<this.mineDroppers.length;j++){
+      var m=this.mineDroppers[j];
+      var mc=Math.max(1,Math.min(this.cols-2,Math.round((m.x-this.offX)/CELL)));
+      var mr=Math.max(1,Math.min(this.rows-2,Math.round((m.y-this.offY)/CELL)));
+      if(this.grid[mr][mc]){
+        m.x=this.offX+this.cols*CELL/2;m.y=this.offY+this.rows*CELL/2;
+        m.vx=(Math.random()-0.5)*0.8;m.vy=(Math.random()-0.5)*0.8;
+      }
+    }
+  }
+};
+
+Game.prototype._calcPct=function(){
+  var total=0,claimed=0;
+  for(var r=1;r<this.rows-1;r++) for(var c=1;c<this.cols-1;c++){total++;if(this.grid[r][c])claimed++;}
+  return total>0?claimed/total:0;
+};
+
+Game.prototype._updateHUD=function(){
+  document.getElementById('scoreVal').textContent=this.score;
+  document.getElementById('levelVal').textContent=this.level;
+  document.getElementById('pctVal').textContent=Math.floor(this.pct*100)+'%';
+  // Draw hearts
+  var hsvg=document.getElementById('hearts-svg');
+  if(hsvg){
+    var n=Math.max(0,Math.min(this.lives,4));
+    var hw=14, gap=4, totalW=n*(hw+gap)-gap;
+    hsvg.setAttribute('width', Math.max(totalW,0));
+    hsvg.setAttribute('viewBox','0 0 '+Math.max(totalW,1)+' 14');
+    var h='';
+    for(var li=0;li<n;li++){
+      var ox=li*(hw+gap);
+      // Heart path: two bezier lobes meeting at bottom point
+      // Scaled to fit ~14×13px
+      h+='<path d="M'+(ox+7)+',12 '
+        +'C'+(ox+7)+',12 '+(ox+1)+',8 '+(ox+1)+',5 '
+        +'C'+(ox+1)+',2 '+(ox+4)+',1 '+(ox+7)+',4 '
+        +'C'+(ox+10)+',1 '+(ox+13)+',2 '+(ox+13)+',5 '
+        +'C'+(ox+13)+',8 '+(ox+7)+',12 '+(ox+7)+',12 Z" '
+        +'fill="#ff2244" stroke="#ff4466" stroke-width="0.8" '
+        +'style="filter:drop-shadow(0 0 3px #ff2244aa)"/>';
+    }
+    hsvg.innerHTML=h;
+  }
+};
+
+Game.prototype.pxToCell=function(px,py){
+  return{
+    col:Math.max(0,Math.min(this.cols-1,Math.round((px-this.offX)/CELL))),
+    row:Math.max(0,Math.min(this.rows-1,Math.round((py-this.offY)/CELL)))
+  };
+};
+
+// Returns true if a claimed cell has at least one unclaimed neighbour (i.e. it's on the frontier)
+Game.prototype._isFrontier=function(r,c){
+  var g=this.grid,rows=this.rows,cols=this.cols;
+  if(!g[r][c]) return false;
+  return (r>0&&!g[r-1][c])||(r<rows-1&&!g[r+1][c])||(c>0&&!g[r][c-1])||(c<cols-1&&!g[r][c+1]);
+};
+
+// Snap touch to nearest FRONTIER claimed cell within radius px
+Game.prototype._snapToFrontier=function(px,py,radius){
+  var bestDist=radius*radius, bestCol=-1, bestRow=-1;
+  var offX=this.offX, offY=this.offY, cols=this.cols, rows=this.rows;
+  var searchCells=Math.ceil(radius/CELL)+1;
+  var approxCol=Math.round((px-offX)/CELL);
+  var approxRow=Math.round((py-offY)/CELL);
+  for(var r=Math.max(0,approxRow-searchCells);r<=Math.min(rows-1,approxRow+searchCells);r++){
+    for(var c=Math.max(0,approxCol-searchCells);c<=Math.min(cols-1,approxCol+searchCells);c++){
+      if(!this._isFrontier(r,c)) continue;
+      var cx=offX+c*CELL+CELL/2, cy=offY+r*CELL+CELL/2;
+      var dx=px-cx, dy=py-cy, dist=dx*dx+dy*dy;
+      if(dist<bestDist){ bestDist=dist; bestCol=c; bestRow=r; }
+    }
+  }
+  return bestCol>=0 ? {col:bestCol,row:bestRow} : null;
+};
+
+// ── SLIDE along claimed territory (no path active) ──
+Game.prototype._slideToward=function(targetC,targetR){
+  var player=this.player, grid=this.grid;
+  var dc=targetC-player.col, dr=targetR-player.row;
+  if(dc===0&&dr===0) return false;
+  var sc=(dc>0?1:dc<0?-1:0), sr=(dr>0?1:dr<0?-1:0);
+  var candidates=[];
+  if(Math.abs(dc)>=Math.abs(dr)){ if(sc) candidates.push([sc,0]); if(sr) candidates.push([0,sr]); }
+  else { if(sr) candidates.push([0,sr]); if(sc) candidates.push([sc,0]); }
+  for(var ci=0;ci<candidates.length;ci++){
+    var nc=player.col+candidates[ci][0], nr=player.row+candidates[ci][1];
+    if(nc<0||nc>=this.cols||nr<0||nr>=this.rows) continue;
+    if(grid[nr][nc]){ player.col=nc; player.row=nr; player.safeCol=nc; player.safeRow=nr; return true; }
+  }
+  return false;
+};
+
+// ── DRAW into unclaimed territory ──
+Game.prototype._drawToward=function(targetC,targetR){
+  var player=this.player, grid=this.grid, i;
+  var dc=targetC-player.col, dr=targetR-player.row;
+  if(dc===0&&dr===0) return false;
+  var sc=(dc>0?1:dc<0?-1:0), sr=(dr>0?1:dr<0?-1:0);
+  var candidates=[];
+  if(Math.abs(dc)>=Math.abs(dr)){ if(sc) candidates.push([sc,0]); if(sr) candidates.push([0,sr]); }
+  else { if(sr) candidates.push([0,sr]); if(sc) candidates.push([sc,0]); }
+  for(var ci=0;ci<candidates.length;ci++){
+    var nc=player.col+candidates[ci][0], nr=player.row+candidates[ci][1];
+    if(nc<0||nc>=this.cols||nr<0||nr>=this.rows) continue;
+    // Stepping onto claimed territory → close the loop
+    if(grid[nr][nc]){
+      if(player.path.length>1){
+        player.path.push({col:nc,row:nr});
+        var gained=this._fillClaimed(); this._checkTrapped();
+        this.score+=gained*10*this.multiMult; sfx.claim();
+        player.drawing=false; player.path=[];
+        player.col=nc; player.row=nr; player.safeCol=nc; player.safeRow=nr;
+      }
+      return false;
+    }
+    // Stepping back onto own path → retrace (retreat), never die from this
+    var pathIdx=-1;
+    for(i=0;i<player.path.length;i++){
+      if(player.path[i].col===nc&&player.path[i].row===nr){pathIdx=i;break;}
+    }
+    if(pathIdx>=0){
+      // Retreat: trim path back to that point
+      player.path=player.path.slice(0,pathIdx+1);
+      player.col=nc; player.row=nr;
+      // If we've retreated all the way to the start (back on claimed territory), stop drawing
+      if(player.path.length<=1 && this.grid[nr][nc]){
+        player.drawing=false; player.path=[];
+        player.safeCol=nc; player.safeRow=nr;
+      }
+      return true;
+    }
+    // Normal move into fresh unclaimed cell
+    player.col=nc; player.row=nr; player.path.push({col:nc,row:nr});
+    return true;
+  }
+  return false;
+};
+
+Game.prototype.inputStart=function(px,py){
+  if(this.state!=='playing') return;
+  var player=this.player;
+  var headPx=this.offX+player.col*CELL+CELL/2;
+  var headPy=this.offY+player.row*CELL+CELL/2;
+  var dx=px-headPx, dy=py-headPy;
+  if(dx*dx+dy*dy < 65*65){
+    // Near player head — drag mode
+    this._dragMode=true; this._leashTarget=null;
+  } else {
+    // Elsewhere — leash mode, paced movement
+    this._dragMode=false;
+    var tc=this.pxToCell(px,py);
+    this._leashTarget={col:tc.col,row:tc.row};
+    this._leashFrames=0;
+  }
+};
+
+Game.prototype.inputMove=function(px,py){
+  if(this.state!=='playing') return;
+  var player=this.player;
+  if(this._dragMode){
+    var target=this.pxToCell(px,py);
+    for(var s=0;s<12;s++){
+      if(player.col===target.col&&player.row===target.row) break;
+      if(player.drawing){
+        if(!this._drawToward(target.col,target.row)) break;
+      } else {
+        // On claimed territory — slide or start drawing if moving into unclaimed
+        var sc2=(target.col-player.col>0?1:target.col-player.col<0?-1:0);
+        var sr2=(target.row-player.row>0?1:target.row-player.row<0?-1:0);
+        var cands2=[];
+        if(Math.abs(target.col-player.col)>=Math.abs(target.row-player.row)){ if(sc2) cands2.push([sc2,0]); if(sr2) cands2.push([0,sr2]); }
+        else { if(sr2) cands2.push([0,sr2]); if(sc2) cands2.push([sc2,0]); }
+        var moved=false;
+        for(var ci2=0;ci2<cands2.length;ci2++){
+          var nc2=player.col+cands2[ci2][0], nr2=player.row+cands2[ci2][1];
+          if(nc2<0||nc2>=this.cols||nr2<0||nr2>=this.rows) continue;
+          if(this.grid[nr2][nc2]){
+            // Next cell is claimed — slide onto it
+            player.col=nc2; player.row=nr2; player.safeCol=nc2; player.safeRow=nr2; moved=true; break;
+          } else if(this._isFrontier(player.row,player.col)){
+            // Next cell is unclaimed and we are on frontier — start drawing
+            player.drawing=true; player.path=[{col:player.col,row:player.row}];
+            if(!this._drawToward(target.col,target.row)) { moved=false; } else { moved=true; }
+            break;
+          }
+        }
+        if(!moved) break;
+      }
+    }
+    if(player.drawing && this.frame-this.lastSfxFr>5){ sfx.draw(); this.lastSfxFr=this.frame; }
+  } else {
+    var tc=this.pxToCell(px,py);
+    this._leashTarget={col:tc.col,row:tc.row};
+  }
+};
+
+Game.prototype.inputEnd=function(){
+  if(this._dragMode){
+    this._dragMode=false; this._leashTarget=null;
+    if(this.player.drawing){
+      this.player.drawing=false; this.player.path=[];
+      this.player.col=this.player.safeCol||0;
+      this.player.row=this.player.safeRow||Math.floor(this.rows/2);
+    }
+  } else {
+    this._dragMode=false;
+    // leash keeps running until player arrives
+  }
+};
+
+// Paced leash: 1 cell every 4 frames (~15 cells/sec)
+Game.prototype.updateLeash=function(){
+  var player=this.player;
+  if(!this._leashTarget) return;
+  this._leashFrames=(this._leashFrames||0)+1;
+  if(this._leashFrames<4) return;
+  this._leashFrames=0;
+  var target=this._leashTarget;
+  if(player.col===target.col&&player.row===target.row){ this._leashTarget=null; return; }
+  var onClaimed=this.grid[target.row][target.col];
+  if(player.drawing){
+    if(!this._drawToward(target.col,target.row)) this._leashTarget=null;
+  } else {
+    if(!onClaimed && this._isFrontier(player.row,player.col)){
+      // Transition into unclaimed — start drawing
+      player.drawing=true; player.path=[{col:player.col,row:player.row}];
+      if(!this._drawToward(target.col,target.row)) this._leashTarget=null;
+    } else if(onClaimed || this.grid[player.row][player.col]){
+      if(!this._slideToward(target.col,target.row)) this._leashTarget=null;
+    } else {
+      this._leashTarget=null;
+    }
+  }
+  if(player.drawing && this.frame-this.lastSfxFr>8){ sfx.draw(); this.lastSfxFr=this.frame; }
+};
+
+
+Game.prototype.draw=function(){
+  var offX=this.offX,offY=this.offY,cols=this.cols,rows=this.rows,grid=this.grid,r,c,i;
+  ctx.fillStyle='#000';ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  ctx.fillStyle='#003d2e';
+  for(r=0;r<rows;r++) for(c=0;c<cols;c++) if(grid[r][c]) ctx.fillRect(offX+c*CELL,offY+r*CELL,CELL,CELL);
+
+  ctx.fillStyle='#0c2d24';
+  for(r=0;r<rows;r+=3) for(c=0;c<cols;c+=3) ctx.fillRect(offX+c*CELL+6,offY+r*CELL+6,1,1);
+
+  ctx.save();
+  for(r=1;r<rows-1;r++) for(c=1;c<cols-1;c++){
+    if(grid[r][c]&&(!grid[r-1][c]||!grid[r+1][c]||!grid[r][c-1]||!grid[r][c+1])){
+      ctx.strokeStyle='#00ffcc';ctx.shadowColor='#00ffcc';ctx.shadowBlur=8;ctx.lineWidth=1.5;
+      ctx.strokeRect(offX+c*CELL+0.5,offY+r*CELL+0.5,CELL-1,CELL-1);
+    }
+  }
+  ctx.restore();
+
+  ctx.save();
+  ctx.strokeStyle='#00ffcc';ctx.shadowColor='#00ffcc';ctx.shadowBlur=16;ctx.lineWidth=2;
+  ctx.strokeRect(offX,offY,cols*CELL,rows*CELL);
+  ctx.restore();
+
+  if(this.player.drawing&&this.player.path.length>1){
+    ctx.save();
+    ctx.lineJoin='round';ctx.lineCap='round';
+    ctx.shadowColor='#ffff00';ctx.shadowBlur=20;
+    ctx.strokeStyle='rgba(255,255,0,'+(0.2+0.18*Math.sin(this.frame*0.22))+')';ctx.lineWidth=7;
+    ctx.beginPath();
+    this.player.path.forEach(function(p,idx){
+      var px=offX+p.col*CELL+CELL/2,py=offY+p.row*CELL+CELL/2;
+      idx===0?ctx.moveTo(px,py):ctx.lineTo(px,py);
+    });
+    ctx.stroke();
+    ctx.strokeStyle='#ffff00';ctx.shadowBlur=8;ctx.lineWidth=2;ctx.stroke();
+    ctx.restore();
+  }
+
+  // player diamond
+  {
+    var px=offX+this.player.col*CELL+CELL/2,py=offY+this.player.row*CELL+CELL/2;
+    var dead=this.state==='dead';
+    var pcol=dead?'#ff0055':'#ffffff',pglow=dead?'#ff0055':'#aaeedd';
+    var pulse=7+2*Math.sin(this.frame*0.17);
+    ctx.save();ctx.translate(px,py);
+    ctx.shadowColor=pglow;ctx.shadowBlur=20;ctx.strokeStyle=pcol;ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(0,-pulse);ctx.lineTo(pulse,0);ctx.lineTo(0,pulse);ctx.lineTo(-pulse,0);ctx.closePath();ctx.stroke();
+    ctx.lineWidth=1.5;ctx.beginPath();
+    ctx.moveTo(0,-pulse-5);ctx.lineTo(0,-pulse+2);ctx.moveTo(0,pulse+5);ctx.lineTo(0,pulse-2);
+    ctx.moveTo(-pulse-5,0);ctx.lineTo(-pulse+2,0);ctx.moveTo(pulse+5,0);ctx.lineTo(pulse-2,0);
+    ctx.stroke();
+    ctx.fillStyle=pcol;ctx.beginPath();ctx.arc(0,0,2,0,Math.PI*2);ctx.fill();
+    ctx.restore();
+  }
+
+  // During level clear pause, show clean field — no enemies cluttering the screen
+  if(this.state!=='levelclear'){
+    // Draw particle trails (below enemies)
+    if(this.particles&&this.particles.length){
+      for(i=0;i<this.particles.length;i++){
+        var pt=this.particles[i];
+        var alpha=pt.life/pt.maxLife;
+        var radius=pt.r*(0.4+0.6*alpha);
+        ctx.save();
+        ctx.globalAlpha=alpha*0.75;
+        ctx.shadowColor='rgba('+pt.color+',1)';
+        ctx.shadowBlur=12*alpha;
+        ctx.fillStyle='rgba('+pt.color+','+alpha+')';
+        ctx.beginPath();
+        ctx.arc(pt.x,pt.y,radius,0,Math.PI*2);
+        ctx.fill();
+        if(alpha>0.2){
+          ctx.globalAlpha=alpha*0.4;
+          ctx.fillStyle='rgba(255,255,255,1)';
+          ctx.beginPath();
+          ctx.arc(pt.x,pt.y,radius*0.35,0,Math.PI*2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+    for(i=0;i<this.enemies.length;i++) this._drawEnemy(this.enemies[i]);
+    for(i=0;i<this.sparx.length;i++){var sp=this._sparxPos(this.sparx[i]);this._drawSparx(sp.x,sp.y);}
+    // Draw egg mines
+    if(this.mineEggs){
+      for(i=0;i<this.mineEggs.length;i++) this._drawMineEgg(this.mineEggs[i]);
+    }
+    // Draw Mizers (on top of eggs so they're clearly visible)
+    if(this.mineDroppers){
+      for(i=0;i<this.mineDroppers.length;i++) this._drawMizer(this.mineDroppers[i]);
+    }
+  }
+
+  // Draw extra life heart
+  if(this.extraHeart){
+    var eh=this.extraHeart;
+    // Fade out in last 60 frames
+    var fadeAlpha=Math.min(1, eh.life/60);
+    // Heartbeat: two quick beats per cycle, like a real heartbeat rhythm
+    // beat pattern: expand → contract → expand → rest (lub-dub)
+    var bt=((this.frame % 50)/50); // 0..1 cycle at ~60fps ≈ 1.2 beats/sec
+    var beat;
+    if(bt<0.12)       beat=bt/0.12;           // quick expand
+    else if(bt<0.22)  beat=1-(bt-0.12)/0.10;  // quick contract
+    else if(bt<0.32)  beat=(bt-0.22)/0.10*0.6;// small second beat
+    else if(bt<0.42)  beat=0.6-(bt-0.32)/0.10*0.6;// contract
+    else              beat=0;                  // rest
+    var scale=1 + beat*0.22; // max 22% bigger at peak
+    // Glow pulses with the beat
+    var glowSize=14+beat*18;
+
+    ctx.save();
+    ctx.globalAlpha=fadeAlpha;
+    ctx.translate(eh.x, eh.y);
+    ctx.scale(scale, scale);
+    // Glow layer (drawn behind, larger)
+    ctx.shadowColor='#ff2244';
+    ctx.shadowBlur=glowSize;
+    // Draw heart using same path as HUD (14w × 12h, centred at 0,0)
+    // HUD path: M7,12 C7,12 1,8 1,5 C1,2 4,1 7,4 C10,1 13,2 13,5 C13,8 7,12 7,12
+    // Shift so centred: subtract (7, 6)
+    ctx.fillStyle='#ff2244'; ctx.strokeStyle='#ff5566'; ctx.lineWidth=0.9;
+    ctx.beginPath();
+    ctx.moveTo( 0,  6);
+    ctx.bezierCurveTo( 0,  6, -6,  2, -6, -1);
+    ctx.bezierCurveTo(-6, -4, -3, -5,  0, -2);
+    ctx.bezierCurveTo( 3, -5,  6, -4,  6, -1);
+    ctx.bezierCurveTo( 6,  2,  0,  6,  0,  6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  if(this.multiTimer>0){
+    ctx.save();ctx.globalAlpha=0.35+0.25*Math.sin(this.frame*0.26);
+    ctx.strokeStyle=this.multiColor;ctx.shadowColor=this.multiColor;ctx.shadowBlur=28;ctx.lineWidth=4;
+    ctx.strokeRect(offX+2,offY+2,cols*CELL-4,rows*CELL-4);ctx.restore();
+  }
+
+  if(this.state==='levelclear'){
+    ctx.fillStyle='rgba(0,0,0,0.82)';
+    ctx.fillRect(offX,offY,cols*CELL,rows*CELL);
+    var cx=offX+cols*CELL/2, cy=offY+rows*CELL/2;
+    ctx.save();
+    // "SECTOR CLAIMED!"
+    ctx.fillStyle='#00ffcc'; ctx.shadowColor='#00ffcc'; ctx.shadowBlur=20;
+    ctx.font='9px "Press Start 2P"'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText('SECTOR CLAIMED!', cx, cy-22);
+    // Level number — big and bright
+    ctx.fillStyle='#ffff00'; ctx.shadowColor='#ffff00'; ctx.shadowBlur=40;
+    ctx.font='22px "Press Start 2P"';
+    ctx.fillText('LEVEL '+this.level, cx, cy+12);
+    ctx.restore();
+  }
+};
+
+Game.prototype._drawEnemy=function(e){
+  var sides=e.type==='zixor'?6:7,num=e.type==='zixor'?'6':'7';
+  var color=e.type==='zixor'?'#ff6600':'#ff00ff',glow=e.type==='zixor'?'#ff6600':'#cc00ff';
+  var R=15+2.5*Math.sin(e.phase),i,a,b;
+  ctx.save();ctx.translate(e.x,e.y);ctx.rotate(e.angle);
+  // Trail enemies get an extra pulsing outer ring so the player can identify them
+  if(e.trail){
+    var trailPulse=0.3+0.3*Math.sin(e.phase*3);
+    ctx.strokeStyle='rgba('+(e.type==='zixor'?'255,160,0':'220,0,255')+','+trailPulse+')';
+    ctx.shadowColor=glow; ctx.shadowBlur=36; ctx.lineWidth=1.2;
+    ctx.beginPath();
+    for(i=0;i<=sides;i++){a=(i/sides)*Math.PI*2-Math.PI/2; i===0?ctx.moveTo(Math.cos(a)*(R+7),Math.sin(a)*(R+7)):ctx.lineTo(Math.cos(a)*(R+7),Math.sin(a)*(R+7));}
+    ctx.stroke();
+  }
+  ctx.shadowColor=glow;ctx.shadowBlur=24;ctx.strokeStyle=color;ctx.lineWidth=2;
+  ctx.beginPath();
+  for(i=0;i<=sides;i++){a=(i/sides)*Math.PI*2-Math.PI/2;i===0?ctx.moveTo(Math.cos(a)*R,Math.sin(a)*R):ctx.lineTo(Math.cos(a)*R,Math.sin(a)*R);}
+  ctx.stroke();
+  var ir=R*0.55,rgb=e.type==='zixor'?'255,100,0':'255,0,255';
+  ctx.strokeStyle='rgba('+rgb+','+(0.22+0.22*Math.sin(e.phase*2))+')';ctx.shadowBlur=32;ctx.lineWidth=1;
+  ctx.beginPath();
+  for(i=0;i<=sides;i++){b=(i/sides)*Math.PI*2-Math.PI/2;i===0?ctx.moveTo(Math.cos(b)*ir,Math.sin(b)*ir):ctx.lineTo(Math.cos(b)*ir,Math.sin(b)*ir);}
+  ctx.stroke();
+  ctx.rotate(-e.angle);ctx.shadowBlur=12;ctx.fillStyle=color;
+  ctx.font='bold 10px "Press Start 2P"';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText(num,0,0);ctx.restore();
+};
+
+Game.prototype._drawSparx=function(x,y){
+  var pulse=6+2*Math.sin(this.frame*0.21);
+  ctx.save();ctx.translate(x,y);
+  ctx.strokeStyle='#00ff99';ctx.fillStyle='#00ff9922';ctx.shadowColor='#00ff99';ctx.shadowBlur=18;ctx.lineWidth=1.5;
+  ctx.beginPath();ctx.moveTo(0,-pulse);ctx.lineTo(pulse*0.6,0);ctx.lineTo(0,pulse);ctx.lineTo(-pulse*0.6,0);ctx.closePath();ctx.fill();ctx.stroke();
+  for(var i=1;i<=3;i++){ctx.globalAlpha=(4-i)*0.08;ctx.beginPath();ctx.arc(0,0,i*3.5,0,Math.PI*2);ctx.stroke();}
+  ctx.restore();
+};
+
+// Mizer: slow golden pentagon mine-dropper
+Game.prototype._drawMizer=function(m){
+  var sides=5, R=16+2*Math.sin(m.phase), i, a;
+  ctx.save(); ctx.translate(m.x,m.y); ctx.rotate(m.angle);
+  // Outer warning ring (pulsing, indicates it drops mines)
+  ctx.strokeStyle='rgba(255,220,0,'+(0.25+0.25*Math.sin(m.phase*2))+')';
+  ctx.shadowColor='#ffcc00'; ctx.shadowBlur=28; ctx.lineWidth=1;
+  ctx.beginPath();
+  for(i=0;i<=sides;i++){a=(i/sides)*Math.PI*2-Math.PI/2; i===0?ctx.moveTo(Math.cos(a)*(R+8),Math.sin(a)*(R+8)):ctx.lineTo(Math.cos(a)*(R+8),Math.sin(a)*(R+8));}
+  ctx.stroke();
+  // Main pentagon body
+  ctx.shadowColor='#ffcc00'; ctx.shadowBlur=22; ctx.strokeStyle='#ffcc00'; ctx.lineWidth=2.5;
+  ctx.beginPath();
+  for(i=0;i<=sides;i++){a=(i/sides)*Math.PI*2-Math.PI/2; i===0?ctx.moveTo(Math.cos(a)*R,Math.sin(a)*R):ctx.lineTo(Math.cos(a)*R,Math.sin(a)*R);}
+  ctx.stroke();
+  // Inner ring
+  var ir=R*0.5;
+  ctx.strokeStyle='rgba(255,200,0,'+(0.3+0.3*Math.sin(m.phase*3))+')'; ctx.shadowBlur=30; ctx.lineWidth=1;
+  ctx.beginPath();
+  for(i=0;i<=sides;i++){a=(i/sides)*Math.PI*2-Math.PI/2; i===0?ctx.moveTo(Math.cos(a)*ir,Math.sin(a)*ir):ctx.lineTo(Math.cos(a)*ir,Math.sin(a)*ir);}
+  ctx.stroke();
+  // Centre dot (mine symbol)
+  ctx.rotate(-m.angle); ctx.shadowBlur=10; ctx.fillStyle='#ffcc00';
+  ctx.beginPath(); ctx.arc(0,0,3,0,Math.PI*2); ctx.fill();
+  // Small radiating lines from centre (mine symbol)
+  ctx.strokeStyle='#ffcc00'; ctx.lineWidth=1.5;
+  for(i=0;i<5;i++){
+    a=(i/5)*Math.PI*2;
+    ctx.beginPath(); ctx.moveTo(Math.cos(a)*4,Math.sin(a)*4); ctx.lineTo(Math.cos(a)*8,Math.sin(a)*8); ctx.stroke();
+  }
+  ctx.restore();
+};
+
+// Egg mine: glowing golden circle, pulses with warning
+Game.prototype._drawMineEgg=function(egg){
+  var lifeRatio=egg.life/egg.maxLife;
+  // Blink faster as it ages (warning)
+  var blinkRate=0.06+0.1*(1-lifeRatio);
+  var blink=0.55+0.45*Math.sin(egg.phase*blinkRate*100);
+  ctx.save(); ctx.translate(egg.x,egg.y);
+  ctx.globalAlpha=Math.min(lifeRatio*3, 1)*blink;
+  // Outer glow ring
+  ctx.shadowColor='#ffcc00'; ctx.shadowBlur=18; ctx.strokeStyle='#ffaa00'; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.arc(0,0,egg.r+4,0,Math.PI*2); ctx.stroke();
+  // Body
+  ctx.shadowBlur=12; ctx.fillStyle='#ffcc00';
+  ctx.beginPath(); ctx.arc(0,0,egg.r,0,Math.PI*2); ctx.fill();
+  // Hot white core
+  ctx.shadowBlur=8; ctx.fillStyle='#ffffc0';
+  ctx.beginPath(); ctx.arc(0,0,egg.r*0.4,0,Math.PI*2); ctx.fill();
+  // Outer stroke
+  ctx.strokeStyle='#ff8800'; ctx.lineWidth=1.5; ctx.shadowBlur=0; ctx.globalAlpha*=0.8;
+  ctx.beginPath(); ctx.arc(0,0,egg.r,0,Math.PI*2); ctx.stroke();
+  ctx.restore();
+};
+
+function getCoords(e){
+  var rect=canvas.getBoundingClientRect(),touch=e.touches?e.touches[0]:e;
+  return{px:touch.clientX-rect.left,py:touch.clientY-rect.top};
+}
+canvas.addEventListener('touchstart',function(e){e.preventDefault();if(!game)return;dragging=true;var c=getCoords(e);game.inputStart(c.px,c.py);},{passive:false});
+canvas.addEventListener('touchmove', function(e){e.preventDefault();if(!game||!dragging)return;var c=getCoords(e);game.inputMove(c.px,c.py);},{passive:false});
+canvas.addEventListener('touchend',  function(e){e.preventDefault();dragging=false;if(game)game.inputEnd();},{passive:false});
+canvas.addEventListener('mousedown', function(e){if(!game)return;dragging=true;var c=getCoords(e);game.inputStart(c.px,c.py);});
+canvas.addEventListener('mousemove', function(e){if(!game||!dragging)return;var c=getCoords(e);game.inputMove(c.px,c.py);});
+canvas.addEventListener('mouseup',   function(){dragging=false;if(game)game.inputEnd();});
+
+// ── LOOP ────────────────────────────────────────────────────────
+function loop(){
+  if(game){game.update();game.draw();}
+  requestAnimationFrame(loop);
+}
+
+function startGame(){
+  stopTitleMusic();
+  try{ var a=getAC(); if(a.state==='suspended') a.resume(); }catch(e){}
+  hideOverlay(); resize();
+  game=new Game();
+  // No flashBanner here — canvas levelclear overlay shows level number cleanly
+  setTimeout(function(){
+    speak('title');
+    setTimeout(function(){ speak('go'); }, 1600);
+    setTimeout(function(){ startMusic(0); }, 3400);
+  }, 400);
+}
+
+// ── TITLE SCREEN AUDIO ──────────────────────────────────────────
+// Title audio removed — audio plays at level start instead.
+// We still need to unlock AudioContext on first touch for mobile browsers.
+var titleStarted=false;
+function startTitleSequence(){
+  if(titleStarted) return;
+  titleStarted=true;
+  try{ var a=getAC(); if(a.state==='suspended') a.resume(); }catch(e){}
+}
+document.addEventListener('touchstart', startTitleSequence, {once:true, passive:true, capture:true});
+document.addEventListener('mousedown',  startTitleSequence, {once:true, capture:true});
+
+// ── BACKGROUND / LOCK-SCREEN HANDLING ──────────────────────────
+// The render loop (rAF) already pauses itself when the tab/app is hidden, but
+// the Web Audio graph and the setTimeout-based speech/music sequencing do not.
+// Without this, backgrounding mid-announcement (e.g. during the "Zix/Zeven…Go!"
+// level-start voice) can leave audio playing behind a locked screen, or cause
+// overlapping/desynced sound when the player returns. Suspending the
+// AudioContext while hidden silences all of that cleanly; resuming it on
+// return restores normal audio without needing to touch the timer chains.
+document.addEventListener('visibilitychange', function(){
+  try{
+    var a=getAC();
+    if(document.hidden){
+      if(a.state==='running') a.suspend();
+    } else {
+      if(a.state==='suspended') a.resume();
+    }
+  }catch(e){}
+});
+
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
